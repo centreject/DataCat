@@ -2,14 +2,7 @@
 
 새 방문이 생기면 앱을 닫아 둔 상태에서도 휴대폰에 알림이 온다. API 명세 11장 기준.
 
-```
-현관 기기 → 서버(현재: 목업 API / 이후: Spring) → FCM → 휴대폰
-앱 실행 시 → POST /api/v1/push-tokens 로 토큰 등록
-```
-
-- 현재는 개인 서버의 목업 API가 토큰을 저장하고 새 방문마다 푸시를 보낸다.
-- Spring으로 바꿀 때 아래 "알림 규칙"대로만 보내면 앱은 수정할 필요가 없다.
-- Firebase 프로젝트는 하나만 만들고 두 서버가 같이 쓴다.
+Spring과 목업 API 모두 휴대폰 토큰 등록 및 방문 푸시를 구현한 상태다. 같은 Firebase 프로젝트를 사용해도 서버 DB/토큰 저장소는 별개이므로 서버를 바꾸면 앱에서 토큰을 다시 등록한다.
 
 ## 1. Firebase 프로젝트 만들기
 
@@ -19,20 +12,32 @@
    - 앱 닉네임 `DataCat 현관`, SHA-1은 비워 둠
    - `google-services.json`을 받아서 `app/datacat_frontdoor/firebase/`에 넣기
    - Gradle 설정 단계는 건너뛰어도 됨 (빌드 스크립트에서 처리)
-3. 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성. 받은 파일 이름을 `firebase-service-account.json`으로 바꿔서 서버 PC의 `datacat-stack/secrets/`에 넣기
+3. 프로젝트 설정 → 서비스 계정에서 발급한 서버용 비공개 키는 저장소 밖에 둔다. 예: `C:/springproject/datacat-secrets/firebase-service-account.json`. 기존 목업 환경은 `datacat-stack/secrets/` 읽기 전용 마운트도 지원한다.
 
 두 파일 모두 .gitignore에 들어가 있다. 서비스 계정 키가 유출되면 누구나 우리 앱으로 푸시를 보낼 수 있으니 카톡이나 깃허브에 올리지 않는다.
 
-## 2. 서버 실행 (개인 서버 PC)
+## 2. 서버의 푸시 설정
+
+### 실제 Spring (권장 구성)
 
 ```powershell
-cd C:\DataCat
-git pull
-cd datacat-stack
-docker compose --profile tunnel up -d --build
+cd C:\springproject\DataCat\datacat-stack
+$env:DATACAT_TEST_FCM_KEY_FILE = 'C:/springproject/datacat-secrets/firebase-service-account.json'
+if (-not (Test-Path -LiteralPath $env:DATACAT_TEST_FCM_KEY_FILE -PathType Leaf)) { throw '키 파일 경로를 확인하세요.' }
+docker compose -f docker-compose.server.yml -f docker-compose.server-fcm.yml config --quiet
+docker compose -f docker-compose.server.yml -f docker-compose.server-fcm.yml up -d --build --wait --wait-timeout 300
+docker compose -f docker-compose.server.yml -f docker-compose.server-fcm.yml exec -T api printenv FCM_ENABLED
 ```
 
-`https://api.teamdatacat.com/health`에서 `"push": true`가 나오면 정상이다. false면 `secrets\firebase-service-account.json` 파일 이름과 위치를 확인한다.
+마지막 출력이 `true`인지 확인한다. 기본 파일만 실행하면 푸시는 꺼진다. 이후 실행에도 두 `-f` 파일을 유지한다. 웹 앱도 실행 중이면 `docker-compose.server-app.yml`도 같은 목록에 유지한다. 앱의 API 주소는 `http://서버PC의IPv4:18080`이다.
+
+기존 `datacat` Spring 환경은 `docker-compose.yml` + `docker-compose.spring.yml` + `docker-compose.server-fcm.yml`을 쓰고 `--profile backend`를 함께 지정한다. 기존 프로젝트·포트·볼륨을 유지한다. 기본 API 포트는 8080이다.
+
+### 목업 서버
+
+`docker-compose.yml`의 `secrets/firebase-service-account.json`이 유효하면 목업 푸시가 켜진다. `/health`의 `push`로 확인한다. Spring의 FCM overlay는 목업 서버를 위한 설정이 아니다.
+
+목업 관리 경로 `/api/v1/_mock/*`는 기본 닫힘이다. 관리 키 설정과 `X-Api-Key` 요청 방법은 [README](README.md#목업-시연과-시험용-api-보호)를 따른다. 일반 앱에 관리 키를 넣지 않는다.
 
 ## 3. 안드로이드 앱 빌드
 
@@ -45,17 +50,17 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 
 - 처음에는 SDK와 Gradle을 받느라 10~20분 정도 걸리고, 이후에는 몇 분이면 된다.
 - 결과 파일: `app\datacat_frontdoor\dist\datacat-frontdoor.apk`
-- 기본 서버 주소는 `https://api.teamdatacat.com`이다. 다른 서버로 테스트할 때는 `-Api http://192.168.0.12:8090`처럼 붙인다.
+- 기본 서버 주소는 `https://api.teamdatacat.com`이다. 다른 서버로 테스트할 때는 `-Api http://192.168.0.12:18080`처럼 실제 서버 주소와 포트를 붙인다.
 - 처음 빌드하면 `app\datacat_frontdoor\android\` 폴더가 생긴다. 커밋해 두면 이후에도 같은 설정으로 빌드된다.
 
 ## 4. 휴대폰 확인
 
 1. APK를 휴대폰에 옮겨서 설치 (출처를 알 수 없는 앱 허용 필요할 수 있음)
 2. 앱 실행 후 알림 허용
-3. 설정 → 휴대폰 푸시 알림이 "켜짐 · api.teamdatacat.com 서버에 등록됐어요"인지 확인
-4. 같은 화면에서 테스트 방문 보내기 → 몇 초 안에 알림이 오면 정상
-5. 앱을 닫아 둬도 목업 서버가 3분마다 새 방문을 만들어서 알림이 온다.
-6. 알림을 누르면 해당 방문 상세 화면이 열린다.
+3. 설정 → 휴대폰 푸시 알림이 "켜짐 · 사용 중인 서버에 등록됐어요"인지 확인
+4. 실제 Spring은 [서버 시험 도구](README-server.md#2-사진음성종료-api-시험)로 방문을 만든다. 목업은 관리 키를 설정한 PowerShell에서 시험 방문을 만든다. 앱의 목업 시험 버튼은 관리 키가 없어 차단된다.
+5. 목업의 자동 방문 생성이 켜진 경우 기본 3분마다 새 방문 알림이 온다.
+6. 알림을 눌러 해당 방문 상세와 서버의 방문 번호가 일치하는지 확인한다.
 
 문제가 있을 때
 
@@ -63,15 +68,15 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 |---|---|
 | "Firebase 설정 없이 빌드됐어요" | `firebase\google-services.json` 위치 확인 후 다시 빌드 |
 | "알림 권한이 꺼져 있어요" | 휴대폰 설정 → 앱 → DataCat 현관 → 알림 켜고 앱에서 다시 시도 |
-| "등록하지 못했어요" | 데모 모드가 꺼져 있는지, 서버 주소가 맞는지, /health가 열리는지 |
-| 등록은 됐는데 알림이 안 옴 | `https://api.teamdatacat.com/api/v1/_mock/push`에서 enabled, lastResult 확인 |
+| "등록하지 못했어요" | 데모 모드와 서버 주소 확인. Spring은 `/api/v1/presets`, 목업은 `/health` 응답 확인 |
+| 등록은 됐는데 알림이 안 옴 | Spring은 FCM_ENABLED와 api 로그 확인. 목업은 관리 키 헤더를 붙여 `/_mock/push`의 enabled, lastResult 확인 |
 | 다시 빌드한 APK가 설치 안 됨 | 기존 앱 삭제 후 설치 (서명 키가 바뀐 경우) |
 
-`/api/v1/_mock/push`에서 등록된 휴대폰 수, 마지막 발송 결과, 실패 이유를 볼 수 있다. 토큰은 앞뒤 일부만 표시된다.
+`/api/v1/_mock/push`는 관리 키가 일치할 때만 휴대폰 수·마지막 발송 결과·실패 이유를 반환한다. 브라우저 주소창으로 열면 기본 404 또는 키 누락 401이 정상이다. 토큰은 앞뒤 일부만 표시되지만 응답에 포함된 프로젝트 정보나 파일 경로는 공개하지 않는다.
 
 ## 5. 알림 규칙
 
-앱과 서버가 맞춰야 하는 부분이다. Spring도 이대로 보내면 된다.
+앱과 서버가 맞추는 메시지 규칙이다. Spring 구현은 `server/src/main/java/com/datacat/server/push/`에서 확인한다.
 
 ### 토큰 등록 (11.1)
 
@@ -127,91 +132,11 @@ POST /api/v1/push-tokens
 - 문 앞에 남아 있는 같은 물품이 다시 찍히면 보내지 않는다. 새 배송은 배달 기사가 찍힌 방문으로 알린다. (판정표 표 A-1)
 - 30초 안에 병합된 요청은 분류나 내용이 바뀐 경우에만 다시 보낸다.
 
-## 6. Spring으로 옮기기
+## 6. Spring 적용 상태와 서버 변경 시 확인
 
-앱은 바꿀 필요가 없고 서버에서 아래 작업만 하면 된다.
+Spring의 토큰 저장·메시지 생성·비동기 발송은 이미 구현되어 있다. 기존 코드를 복사해 새 FirebaseConfig나 토큰 테이블을 다시 만들 필요가 없다. 실행 설정은 위 2절과 `server/README.md`를 따른다.
 
-### 의존성과 키
-
-```gradle
-implementation 'com.google.firebase:firebase-admin:9.+'
-```
-
-키 파일은 목업과 같은 `secrets/firebase-service-account.json`을 쓴다. compose 파일의 Spring 서비스 부분에 주석으로 넣어 두었다.
-
-```yaml
-environment:
-  FCM_CREDENTIALS_FILE: /secrets/firebase-service-account.json
-volumes:
-  - ./secrets:/secrets:ro
-```
-
-### 토큰 테이블
-
-```sql
-CREATE TABLE push_token (
-  device_token VARCHAR(512) PRIMARY KEY,
-  platform     VARCHAR(16)  NOT NULL,
-  created_at   DATETIME     NOT NULL,
-  updated_at   DATETIME     NOT NULL
-);
-```
-
-`POST /api/v1/push-tokens`가 오면 이미 있는 토큰은 updated_at만 바꾸고, 없으면 추가한 뒤 201을 반환한다.
-
-### 발송 예시
-
-```java
-@Configuration
-class FirebaseConfig {
-  @Bean
-  FirebaseApp firebaseApp(@Value("${FCM_CREDENTIALS_FILE}") String path) throws IOException {
-    try (var in = new FileInputStream(path)) {
-      return FirebaseApp.initializeApp(FirebaseOptions.builder()
-          .setCredentials(GoogleCredentials.fromStream(in)).build());
-    }
-  }
-}
-
-@Service
-@RequiredArgsConstructor
-class VisitPushService {
-  private final PushTokenRepository tokens;
-
-  @Async
-  public void notifyVisit(Event e) {
-    String tag = "event_" + e.getId();
-    for (PushToken t : tokens.findAll()) {
-      Message m = Message.builder()
-          .setToken(t.getDeviceToken())
-          .setNotification(Notification.builder().setTitle(title(e)).setBody(body(e)).build())
-          .putData("type", "VISIT_EVENT")
-          .putData("eventId", String.valueOf(e.getId()))
-          .putData("tag", tag)
-          .setAndroidConfig(AndroidConfig.builder()
-              .setPriority(AndroidConfig.Priority.HIGH)
-              .setCollapseKey(tag)
-              .setNotification(AndroidNotification.builder().setTag(tag).build())
-              .build())
-          .build();
-      try {
-        FirebaseMessaging.getInstance().send(m);
-      } catch (FirebaseMessagingException ex) {
-        if (ex.getMessagingErrorCode() == MessagingErrorCode.UNREGISTERED) tokens.delete(t);
-      }
-    }
-  }
-}
-```
-
-title(), body()는 위 제목과 본문 표대로 만든다.
-
-### 서버 교체 순서
-
-1. compose의 api 서비스 build 경로를 Spring 프로젝트로 바꾸고 위 환경변수와 볼륨 주석을 푼다.
-2. `docker compose --profile tunnel up -d --build`
-3. 휴대폰 앱은 계속 `https://api.teamdatacat.com`을 보고 있어서, 앱을 한 번 열면 새 서버에 토큰이 등록된다. 목업의 토큰 파일은 옮기지 않아도 된다.
-4. 테스트 방문 보내기는 목업 전용 기능이라 Spring에서는 "지원하지 않아요"가 뜬다.
+서버 주소나 DB가 달라지면 앱을 열어 새 서버에 토큰을 등록한다. 기존 목업 토큰 파일을 Spring DB로 자동 이전하지 않는다. 시험에서는 알림 수신뿐 아니라 방문 번호·갱신 내용·상세 조회 일치도 확인한다. 실제 터널 주소의 연결 대상 전환은 해당 서버 담당자와 진행한다.
 
 ## 7. 아직 안 되는 것
 

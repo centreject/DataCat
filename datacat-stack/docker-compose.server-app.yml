@@ -1,0 +1,12 @@
+# 실제 Spring 구성에 웹 앱만 연결한다. 목업 api는 가져오지 않는다.
+# docker compose -f docker-compose.server.yml -f docker-compose.server-app.yml up -d --build
+# 기존 터널을 연결할 때만 --profile tunnel과 CF_TUNNEL_TOKEN을 추가한다.
+services:
+  app:
+    extends:
+      file: docker-compose.yml
+      service: app
+  tunnel:
+    extends:
+      file: docker-compose.yml
+      service: tunnel

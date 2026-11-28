@@ -31,6 +31,8 @@ services:
     environment:
       MOCK_AUTO_VISIT_SECONDS: ${MOCK_AUTO_VISIT_SECONDS:-180}   # 시연용 새 방문 간격(초). 0 이면 끔
       MOCK_RECEPTION_SECONDS: ${MOCK_RECEPTION_SECONDS:-20}    # 사람 방문을 "응대 중"으로 두는 시간(초). 0 이면 바로 완료
+      # 빈 값이면 시험 관리 API를 닫는다. 설정 시에도 X-Api-Key가 필요하다.
+      MOCK_ADMIN_API_KEY: ${MOCK_ADMIN_API_KEY:-}
       # 푸시(FCM): secrets/firebase-service-account.json 이 있으면 켜진다. 없어도 서버는 뜬다 (PUSH.md)
       FCM_CREDENTIALS_FILE: /secrets/firebase-service-account.json
       PUSH_TOKEN_FILE: /data/push-tokens.json
@@ -67,17 +69,6 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
-
-  # 모델 서버 (GPU 있는 서버 PC 에서만). 모델 담당의 Dockerfile 이 나오면 주석을 푼다.
-  # model:
-  #   build: ../model-service
-  #   profiles: ["gpu"]
-  #   deploy:
-  #     resources:
-  #       reservations:
-  #         devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
-  #   healthcheck:
-  #     test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
 
   # 집 밖(Pi, 팀원 폰)에서 HTTPS 로 접속할 때 (--profile tunnel)
   tunnel:

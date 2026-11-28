@@ -24,13 +24,14 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import os
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 import push
@@ -39,6 +40,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 KST = timezone(timedelta(hours=9))
 pusher = push.from_env()
+_ADMIN_API_KEY = os.environ.get("MOCK_ADMIN_API_KEY", "").strip()
 
 
 @asynccontextmanager
@@ -61,6 +63,19 @@ app = FastAPI(title="DataCat mock API", version="1.5-mock", lifespan=lifespan)
 def _error(status: int, code: str, message: str) -> JSONResponse:
     # API 명세 12장 오류 형식
     return JSONResponse(status_code=status, content={"code": code, "message": message})
+
+
+@app.middleware("http")
+async def protect_mock_admin(request: Request, call_next):
+    """관리 경로 전체를 보호한다. 키 미설정 시 비활성화하며 쿼리 키는 받지 않는다."""
+    path = request.url.path
+    if path == "/api/v1/_mock" or path.startswith("/api/v1/_mock/"):
+        if not _ADMIN_API_KEY:
+            return _error(404, "NOT_FOUND", "요청한 경로를 찾을 수 없습니다.")
+        supplied = request.headers.get("X-Api-Key", "")
+        if not hmac.compare_digest(supplied.encode("utf-8"), _ADMIN_API_KEY.encode("utf-8")):
+            return _error(401, "UNAUTHORIZED", "시험용 API 관리 키가 필요합니다.")
+    return await call_next(request)
 
 
 # (eventId, 몇 분 전 | (며칠 전, 시, 분), 머문 초, 필드들)
