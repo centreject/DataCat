@@ -19,6 +19,7 @@ from gate import visitor_present
 from tof_sensor import TOF_MAX_MM, TofSensor
 
 DEVICE_ID = "door-01"
+GATE_ATTEMPTS = 3
 # 서버 오류·준비 중(503)일 때 재생하는 오류 안내. Spring 프리셋 목록의 3번과 같다.
 FALLBACK_PRESET = {"presetId": 3, "text": "일시적인 오류로 접수할 수 없습니다. 잠시 후 다시 시도해 주세요."}
 
@@ -93,7 +94,8 @@ def run_session(sensor, release_cm, server, out):
         return
 
     # 명세 5.3: 안내 재생 직전 방문객이 아직 있는지 다시 확인한다.
-    if not visitor_present(sensor.read_cm, release_cm):
+    # 읽을 때마다 새 측정이므로(VL53L5CX 약 0.37초) 3회로 줄여 안내 지연을 1초 안팎으로 둔다.
+    if not visitor_present(sensor.read_cm, release_cm, attempts=GATE_ATTEMPTS, interval=0):
         log("  재확인 게이트: 방문객 이탈 → 안내 생략")
         end_session(server, event_id, "VISITOR_LEFT")
         return
@@ -147,7 +149,7 @@ def main():
         parser.error(f"--release-cm은 {TOF_MAX_MM / 10:g}cm보다 작아야 합니다.")
 
     detector = ProximityDetector(args.threshold_cm, args.release_cm, args.samples,
-                                 clear_samples=round(args.clear_s / POLL_INTERVAL))
+                                 clear_s=args.clear_s)
     sensor = TofSensor()
     out = AudioOutput()
     server = OfflineServer(out) if args.offline else SpringClient(args.server)

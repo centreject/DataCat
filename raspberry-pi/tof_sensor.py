@@ -14,17 +14,21 @@ TOF_MIN_MM = 30     # 이보다 가까운 값은 신뢰하지 않는다.
 IO_TIMEOUT_S = 0.5  # VL53L0X 라이브러리 기본값 0은 무한 대기라 응답이 끊기면 프로그램이 멈춘다.
 
 # 8x8. qwiic_vl53l5cx 2.0.0은 4x4(16)로 바꾸면 데이터가 오지 않는다(11/22 확인).
-# I2C 100kHz에서는 15Hz로 설정해도 실제로 초당 약 2.7회 읽힌다. 새 값이 없으면 이전 값을 준다.
+# I2C 100kHz에서는 15Hz로 설정해도 실제로 초당 약 2.7회 읽힌다.
+# 읽을 때마다 새 프레임을 기다려 받는다. 같은 프레임을 여러 번 세지 않기 위해서다(이슈 #27).
 L5CX_RESOLUTION = 64
 L5CX_FREQUENCY_HZ = 15
 L5CX_VALID_STATUS = (5, 9)  # 라이브러리 설명: 5, 9만 측정 정상
-L5CX_STALE_S = 2.0        # 새 측정이 이 시간 넘게 없으면 측정 실패(None)
+L5CX_STALE_S = 2.0        # 읽기 시작 후 이 시간 안에 새 프레임이 없으면 측정 실패(None)
+L5CX_POLL_S = 0.01        # 새 프레임 확인 간격
 
 
 class L5cxDevice:
     """VL53L5CX를 VL53L0X 라이브러리처럼 .range(mm)로 읽게 감싼다.
 
     유효한 구역이 하나도 없으면 앞이 비어 있는 것으로 보고 8190을 준다(VL53L0X와 같은 의미).
+    3cm 미만 구역도 그대로 가장 가까운 값으로 준다. 센서가 가려졌을 때
+    빈 현관(최대 거리)이 아니라 측정 실패로 처리되게 하기 위해서다(TofSensor.read_mm).
     """
 
     NO_TARGET_MM = 8190
@@ -41,19 +45,24 @@ class L5cxDevice:
         self.sensor.set_ranging_frequency_hz(L5CX_FREQUENCY_HZ)
         self.sensor.start_ranging()
         self.last_mm = self.NO_TARGET_MM
-        self.last_at = time.monotonic()
 
     @property
     def range(self):
-        if self.sensor.check_data_ready():
-            data = self.sensor.get_ranging_data()
-            valid = [d for d, s in zip(data.distance_mm[:L5CX_RESOLUTION],
-                                       data.target_status[:L5CX_RESOLUTION])
-                     if s in L5CX_VALID_STATUS and d >= TOF_MIN_MM]
-            self.last_mm = min(valid) if valid else self.NO_TARGET_MM
-            self.last_at = time.monotonic()
-        elif time.monotonic() - self.last_at > L5CX_STALE_S:
-            raise OSError("VL53L5CX 측정이 멈췄습니다.")
+        """새 프레임을 기다려 거리(mm)를 준다.
+
+        기다리는 시간은 마지막 측정이 아니라 읽기 시작부터 잰다. 응대(촬영·녹음)로
+        한동안 읽지 않았어도 정상 센서를 오류로 보지 않기 위해서다(이슈 #27).
+        """
+        deadline = time.monotonic() + L5CX_STALE_S
+        while not self.sensor.check_data_ready():
+            if time.monotonic() >= deadline:
+                raise OSError("VL53L5CX 측정이 멈췄습니다.")
+            time.sleep(L5CX_POLL_S)
+        data = self.sensor.get_ranging_data()
+        valid = [d for d, s in zip(data.distance_mm[:L5CX_RESOLUTION],
+                                   data.target_status[:L5CX_RESOLUTION])
+                 if s in L5CX_VALID_STATUS]
+        self.last_mm = min(valid) if valid else self.NO_TARGET_MM
         return self.last_mm
 
     def close(self):
@@ -79,7 +88,7 @@ class TofSensor:
 
     - 앞이 비어 있으면 센서는 8190mm 근처를 준다. 측정 실패(None)로 두면
       ProximityDetector가 이탈을 확인하지 못하므로 최대 거리(TOF_MAX_MM)로 바꾼다.
-    - I2C 오류와 응답 지연만 측정 실패(None)다.
+    - I2C 오류, 응답 지연, 3cm 미만(센서 가림)은 측정 실패(None)다.
     """
 
     def __init__(self, device=None, max_mm=TOF_MAX_MM):

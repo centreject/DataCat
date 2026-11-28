@@ -43,20 +43,28 @@ def measure_distance(gpio):
 class ProximityDetector:
     """연속 측정으로 접근/이탈을 확인하고 같은 접근의 중복 출력을 막는다.
 
-    clear_samples를 지정하면 이탈 확인에 그만큼 연속 측정이 필요하다(기획서의 복귀 안정화 시간).
+    clear_samples를 지정하면 이탈 확인에 그만큼 연속 측정이 필요하다.
+    clear_s를 지정하면 해제 거리 밖이 그 시간(초) 동안 이어져야 이탈이다(기획서의 복귀 안정화 시간).
+    센서마다 측정 주기가 달라(VL53L5CX 초당 약 2.7회) 횟수보다 시간이 정확하다(이슈 #27).
     """
 
-    def __init__(self, threshold_cm, release_cm, samples=3, clear_samples=None):
+    def __init__(self, threshold_cm, release_cm, samples=3, clear_samples=None,
+                 clear_s=None, clock=time.monotonic):
         if not (2 <= threshold_cm < release_cm <= 400):
             raise ValueError("2 <= 감지 거리 < 해제 거리 <= 400 조건이 필요합니다.")
         if samples < 1 or (clear_samples is not None and clear_samples < 1):
             raise ValueError("연속 측정 횟수는 1 이상이어야 합니다.")
+        if clear_s is not None and clear_s < 0:
+            raise ValueError("이탈 확인 시간은 0 이상이어야 합니다.")
         self.threshold_cm = threshold_cm
         self.release_cm = release_cm
         self.samples = samples
         self.clear_samples = samples if clear_samples is None else clear_samples
+        self.clear_s = clear_s
+        self.clock = clock
         self.active = False
         self.count = 0
+        self.since = None  # 이번 연속 구간의 첫 측정 시각
 
     def update(self, distance):
         if distance is None or not math.isfinite(distance) or not 2 <= distance <= 400:
@@ -65,8 +73,20 @@ class ProximityDetector:
 
         crossed = (distance >= self.release_cm if self.active
                    else distance <= self.threshold_cm)
-        self.count = self.count + 1 if crossed else 0
-        if self.count < (self.clear_samples if self.active else self.samples):
+        if not crossed:
+            self.count = 0
+            return None
+        now = self.clock()
+        if self.count == 0:
+            self.since = now
+        self.count += 1
+        if not self.active:
+            done = self.count >= self.samples
+        elif self.clear_s is not None:
+            done = self.count >= self.samples and now - self.since >= self.clear_s
+        else:
+            done = self.count >= self.clear_samples
+        if not done:
             return None
 
         self.active = not self.active
@@ -132,7 +152,7 @@ def open_tof():
 def main():
     args = parse_args()
     detector = (ProximityDetector(args.threshold_cm, args.release_cm, args.samples,
-                                  clear_samples=round(args.clear_s / POLL_INTERVAL))
+                                  clear_s=args.clear_s)
                 if args.threshold_cm is not None else None)
     try:
         read_distance, cleanup = open_tof() if args.sensor == "tof" else open_hcsr04()
