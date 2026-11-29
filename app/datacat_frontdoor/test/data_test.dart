@@ -71,6 +71,88 @@ void main() {
     });
   });
 
+  group('명세 v1.6.1 종료 사유별 표시 (#26)', () {
+    VisitEvent end(Map<String, dynamic> extra) => VisitEvent.fromJson({
+          'eventId': 1,
+          'status': 'COMPLETED',
+          'eventType': 'VISITOR_TIMEOUT',
+          'mainCategory': '기타·판단 불가',
+          'occurredAt': '2026-11-26T20:00:00+09:00',
+          ...extra,
+        });
+
+    test('Pi의 DEVICE_CANCELLED는 떠난 방문객이 아니라 기기 확인 필요', () {
+      final e = end({
+        'responsePolicy': '장애 안내',
+        'processingStatus': '단말 확인 필요',
+        'needsReview': true,
+        'reason': '단말에서 장치 오류로 응대를 중단함',
+      });
+      expect(e.deviceTrouble, isTrue);
+      expect(e.visitorLeftSilently, isFalse);
+      expect(e.headline, '현관 기기 확인이 필요한 방문');
+      expect(e.needsAttention, isTrue);
+      expect(e.scene, DoorScene.empty);
+    });
+
+    test('서버 120초 자동 만료도 기기 확인 필요', () {
+      final e = end({
+        'responsePolicy': '장애 안내',
+        'processingStatus': '단말 확인 필요',
+        'reason': '후속 요청 없이 세션 대기 시간 초과',
+      });
+      expect(e.deviceTrouble, isTrue);
+      expect(e.headline, '현관 기기 확인이 필요한 방문');
+      expect(e.needsAttention, isTrue);
+    });
+
+    test('A0 + 음성 503 (이미지·음성 동시 실패)', () {
+      final e = end({
+        'responsePolicy': '장애 안내',
+        'processingStatus': '이미지 판단 실패',
+        'reason': '이미지·음성 분석 실패',
+      });
+      expect(e.deviceTrouble, isTrue);
+      expect(e.headline, '현관 기기 확인이 필요한 방문');
+    });
+
+    test('물품이 있던 세션의 기기 오류는 물품 그림을 유지', () {
+      final e = end({
+        'eventType': 'UNATTENDED_DELIVERY',
+        'mainCategory': '물품만 있음',
+        'responsePolicy': '장애 안내',
+        'processingStatus': '단말 확인 필요',
+      });
+      expect(e.headline, '현관 기기 확인이 필요한 방문');
+      expect(e.scene, DoorScene.package);
+    });
+
+    test('안내 전 이탈(VISITOR_LEFT)과 발화 없는 시간 초과(TIMEOUT)를 구분', () {
+      final left = end({'responsePolicy': '무응답', 'processingStatus': '무응답', 'reason': '안내 전 이탈'});
+      expect(left.leftBeforeGreeting, isTrue);
+      expect(left.visitorLeftSilently, isFalse);
+      expect(left.headline, '안내 전에 떠난 방문객');
+
+      final silent = end({'responsePolicy': '무응답', 'processingStatus': '무응답', 'reason': '발화 없이 시간 초과'});
+      expect(silent.leftBeforeGreeting, isFalse);
+      expect(silent.visitorLeftSilently, isTrue);
+      expect(silent.headline, '용건 없이 떠난 방문객');
+    });
+
+    test('A4 카메라 가림, A5 사람 없음은 안내 음성 없이 기록', () {
+      final a4 = end({'eventType': 'CAMERA_BLOCKED', 'mainCategory': '안전 확인 필요', 'needsReview': true});
+      expect(a4.cameraBlocked, isTrue);
+      expect(a4.visitorLeftSilently, isFalse);
+      expect(a4.headline, '카메라가 가려져 확인하지 못했어요');
+      expect(a4.scene, DoorScene.empty);
+
+      final a5 = end({'eventType': 'NO_VISITOR'});
+      expect(a5.noVisitorSeen, isTrue);
+      expect(a5.headline, '현관 앞에 사람이 없었어요');
+      expect(a5.scene, DoorScene.empty);
+    });
+  });
+
   group('분류 추정', () {
     VisitEvent ev({String? main, String? type, String? purpose}) => VisitEvent(
           eventId: 1,

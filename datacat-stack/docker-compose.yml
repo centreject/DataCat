@@ -34,6 +34,8 @@ services:
       # 푸시(FCM): secrets/firebase-service-account.json 이 있으면 켜진다. 없어도 서버는 뜬다 (PUSH.md)
       FCM_CREDENTIALS_FILE: /secrets/firebase-service-account.json
       PUSH_TOKEN_FILE: /data/push-tokens.json
+      # 터널로 들어온 /_mock/* 요청은 막힌다. 이 키를 X-Mock-Key 로 보낸 요청만 예외 (비우면 항상 막음)
+      MOCK_ADMIN_KEY: ${MOCK_ADMIN_KEY:-}
     volumes:
       - ./secrets:/secrets:ro         # 서비스 계정 키 (git 에 안 올라감)
       - api-data:/data                # 등록된 휴대폰 토큰 (다시 띄워도 유지)

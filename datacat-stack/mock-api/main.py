@@ -13,6 +13,10 @@
   GET  /api/v1/_mock/push                (시연용) 푸시 설정 상태, 등록된 기기, 마지막 발송 결과
   POST /api/v1/_mock/push-test           (시연용) 등록된 모든 기기에 테스트 알림
 
+시연용(/api/v1/_mock/*) 주소는 집 안(localhost, 같은 와이파이)에서만 열린다. Cloudflare Tunnel 을 거쳐
+들어온 요청(CF-Connecting-IP 헤더가 붙음)은 403 으로 막는다. 밖에서 꼭 써야 하면 .env 에
+MOCK_ADMIN_KEY 를 정하고 요청에 X-Mock-Key 헤더로 같은 값을 보낸다.
+
 푸시: Firebase 서비스 계정 키를 FCM_CREDENTIALS_FILE(기본 /secrets/firebase-service-account.json)에
 두면 켜진다. 키가 없어도 서버는 뜨고 토큰만 저장한다. 자세한 건 datacat-stack/PUSH.md.
 
@@ -30,7 +34,9 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
-from fastapi import FastAPI
+import hmac
+
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 import push
@@ -61,6 +67,25 @@ app = FastAPI(title="DataCat mock API", version="1.5-mock", lifespan=lifespan)
 def _error(status: int, code: str, message: str) -> JSONResponse:
     # API 명세 12장 오류 형식
     return JSONResponse(status_code=status, content={"code": code, "message": message})
+
+
+_MOCK_PREFIX = "/api/v1/_mock/"
+_ADMIN_KEY = os.environ.get("MOCK_ADMIN_KEY", "").strip()
+
+
+def mock_allowed(headers) -> bool:
+    """시연용 주소를 열어도 되는 요청인지. 터널을 거치지 않은 요청이거나 관리 키가 맞으면 허용"""
+    if not headers.get("cf-connecting-ip"):
+        return True
+    given = headers.get("x-mock-key", "")
+    return bool(_ADMIN_KEY) and hmac.compare_digest(given.encode(), _ADMIN_KEY.encode())
+
+
+@app.middleware("http")
+async def guard_mock_routes(request: Request, call_next):
+    if request.url.path.startswith(_MOCK_PREFIX) and not mock_allowed(request.headers):
+        return _error(403, "MOCK_LOCAL_ONLY", "시험용 기능은 서버와 같은 네트워크에서만 쓸 수 있어요.")
+    return await call_next(request)
 
 
 # (eventId, 몇 분 전 | (며칠 전, 시, 분), 머문 초, 필드들)

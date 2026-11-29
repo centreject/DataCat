@@ -64,10 +64,12 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 | "Firebase 설정 없이 빌드됐어요" | `firebase\google-services.json` 위치 확인 후 다시 빌드 |
 | "알림 권한이 꺼져 있어요" | 휴대폰 설정 → 앱 → DataCat 현관 → 알림 켜고 앱에서 다시 시도 |
 | "등록하지 못했어요" | 데모 모드가 꺼져 있는지, 서버 주소가 맞는지, /health가 열리는지 |
-| 등록은 됐는데 알림이 안 옴 | `https://api.teamdatacat.com/api/v1/_mock/push`에서 enabled, lastResult 확인 |
+| 등록은 됐는데 알림이 안 옴 | 서버 PC에서 `http://localhost:<API_PORT>/api/v1/_mock/push`를 열어 enabled, lastResult 확인 |
 | 다시 빌드한 APK가 설치 안 됨 | 기존 앱 삭제 후 설치 (서명 키가 바뀐 경우) |
 
 `/api/v1/_mock/push`에서 등록된 휴대폰 수, 마지막 발송 결과, 실패 이유를 볼 수 있다. 토큰은 앞뒤 일부만 표시된다.
+
+`/api/v1/_mock/*`(상태 확인, 테스트 푸시, 테스트 방문)는 서버 PC와 같은 네트워크에서만 열린다. `api.teamdatacat.com`처럼 터널로 들어온 요청은 403이다. 밖에서 꼭 써야 하면 `.env`의 `MOCK_ADMIN_KEY`를 정하고 `X-Mock-Key` 헤더로 보낸다.
 
 ## 5. 알림 규칙
 
