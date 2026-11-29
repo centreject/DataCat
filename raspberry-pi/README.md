@@ -13,7 +13,9 @@
 | `audio_output.py` | 안내 음성 출력(ALSA). `presetId` → `sounds/*.wav`, 재생이 끝나야 반환. USB 스피커를 USB ID로 찾는다 |
 | `audio_input.py` | VAD 녹음. 16kHz/16bit/mono WAV를 메모리로 반환, 파일 저장 안 함 |
 | `cam_preview.py` | USB 웹캠 실시간 미리보기(설치 각도 맞추기용) |
-| `lcd_eyes.py` | 3.5" LCD(ST7796S) 눈 애니메이션. 단독 실행, `main.py` 상태 연결은 아직 안 함 |
+| `lcd_display.py` | 3.5" LCD(ST7796S) 응대 단계별 화면(세로 320×480). `main.py`가 단계마다 호출, LCD가 없거나 실패해도 응대는 계속 |
+| `lcd_color_test.py` | LCD 단색 시험(배선·색 순서 확인) |
+| `lcd_eyes.py` | 3.5" LCD 눈 애니메이션(가로, 단독 실행용 이전 시안) |
 | `SERVER_SETUP.md` | Raspberry Pi 4 환경 설정과 RTX 3090 서버 연동 구성 |
 
 ## 장비
@@ -29,7 +31,7 @@
 | 마이크 | USB 핀마이크(JMTek) | 동작 확인 |
 | 스피커 | USB 스피커(C-Media `0d8c:0012`) | 동작 확인(2026-11-22), 볼륨 60% |
 | 스피커(이전) | 3.5mm 이어폰 | USB 스피커가 없으면 자동으로 사용 |
-| 화면 | 3.5" SPI LCD 480×320(ST7796S) | 단독 동작 확인(2026-11-22) |
+| 화면 | 3.5" SPI LCD 480×320(ST7796S), 세로로 사용 | 응대 흐름 연결 확인(2026-11-29) |
 | 스피커(예정) | MAX98357A I2S 앰프 | 납땜 손상 의심으로 보류 |
 
 거리 센서는 기획서대로 VL53L5CX(8×8 멀티존)로 바꿨다. 64구역 중 측정 상태가 정상(5, 9)인 구역의 가장 가까운 거리를 한 값으로 쓴다. 서버에는 `triggerType=TOF`, 그 mm 값을 `distanceMm`으로 보낸다.
@@ -74,7 +76,7 @@ VL53L0X와 같은 I2C 버스, 같은 주소 `0x29`다. LCD(SPI)와는 핀이 겹
 | SCLK | GPIO11(SCLK), 물리 핀 23 |
 | CS | GPIO8(CE0), 물리 핀 24 |
 
-SPI 활성화(`dtparam=spi=on`)가 필요하다. 실행: `sudo python3 lcd_eyes.py` (apt: `python3-spidev python3-rpi.gpio python3-pil python3-numpy`). 지금은 초당 약 5프레임이다.
+SPI 활성화(`dtparam=spi=on`)가 필요하다. `cat` 계정은 `dialout` 그룹이라 sudo 없이 SPI·GPIO를 쓸 수 있다. 눈 애니메이션 실행: `python3 lcd_eyes.py` (apt: `python3-spidev python3-rpi.gpio python3-pil python3-numpy`). 지금은 초당 약 5프레임이다.
 
 ### HC-SR04 (이전 구성)
 
@@ -176,8 +178,11 @@ ls /dev/video*                      # USB 웹캠(CSI 카메라를 달면 video0�
 # 마이크: VAD 녹음 후 바로 재생(파일로 남기지 않음)
 .venv/bin/python audio_input.py
 
-# LCD 눈 애니메이션
-sudo python3 lcd_eyes.py
+# LCD: 단색 시험(빨강→초록→파랑→흰색→검정) / 응대 화면 6개 차례로 / 한 화면 / LCD 없이 PNG로 저장
+python3 lcd_color_test.py
+.venv/bin/python lcd_display.py
+.venv/bin/python lcd_display.py done
+.venv/bin/python lcd_display.py --save /tmp/lcd
 
 # 스피커 볼륨(USB 스피커 60% = -15dB가 현관에서 적당했다). 재부팅 후에도 유지하려면 store
 amixer -c Device_1 sset PCM 60% && sudo alsactl store
@@ -197,6 +202,22 @@ amixer -c Device_1 sset PCM 60% && sudo alsactl store
 5. VAD 녹음. 5초 안에 발화가 없으면 `TIMEOUT`으로 종료
 6. 음성 전송 → (서버 흉내) 녹음을 다시 들려줌 → 완료 안내(presetId 2)
 7. 방문객이 떠나 `CLEAR`가 나올 때까지 다음 응대를 하지 않음
+
+### LCD 화면 (2026-11-29)
+
+| 단계 | 화면 |
+| --- | --- |
+| 대기, `CLEAR` 뒤 | 대기 눈 |
+| `APPROACH` | 안녕하세요 |
+| 안내가 끝나고 마이크를 열 때 | 녹음 중(말씀해 주세요). 안내 재생 전에는 띄우지 않는다 |
+| 녹음 끝, 음성 전송 중 | 확인하고 있어요 |
+| 완료 안내 | 접수되었습니다 |
+| 이벤트 생성·음성 전송 실패, 안내 실패, 마이크 오류 | 지금은 접수할 수 없어요 |
+| 발화 없음(`TIMEOUT`), 방문객 이탈, 응대 안 함, 409 | 대기 눈 |
+
+- 그림은 L1 그림 초안(김민중, 세로 320×480)을 보고 코드로 그린 것이다. 원본 PNG(`01_detect.png`~`05_error.png`)를 `lcd/`에 넣으면 그 그림을 쓴다. 대기 눈은 원본이 없어 코드 그림을 쓴다.
+- 방향: 외함에 위아래로 설치한 지금 시제품은 `DATACAT_LCD_FLIP=1 DATACAT_LCD_MIRROR=1`(180도 + 좌우 반전). LCD를 쓰지 않으려면 `DATACAT_LCD=off`.
+- 실장비 확인(2026-11-29, `--offline`): 21.4cm 접근 → 안녕하세요 → 안내 → 녹음 중 → 2.2초 녹음 → 확인하고 있어요 → 접수되었습니다 → 이탈 3초 뒤 대기 눈. 마이크를 뺀 상태와 출력 장치를 없는 장치로 지정한 상태에서는 녹음 없이 `DEVICE_CANCELLED`, 오류 화면.
 
 서버 요청 대기는 10초. 이벤트 생성·음성 전송이 실패하면(연결 실패, 503 등) 오류 안내(presetId 3)를 재생한다. `/audio`가 409이면 현재 응대를 끝내고, 같은 녹음을 다시 보내거나 완료 안내를 재생하지 않는다. 이후에는 `CLEAR`를 기다리는 기존 감시 흐름으로 돌아간다.
 마이크 `OSError`도 `DEVICE_CANCELLED`로 종료한다. 종료 알림 실패는 로그만 남기며, 서버의 대기 방문 자동 만료가 후속 정리를 맡는다(기본 120초).
@@ -240,7 +261,7 @@ amixer -c Device_1 sset PCM 60% && sudo alsactl store
 python3 -m unittest -v
 ```
 
-GPIO·센서 없이 일반 PC에서도 판정 로직, ToF 값 변환, 재확인 게이트, VAD 종료 조건, 음성 출력 오류 처리, USB 사운드카드 찾기, API 요청 형식을 검사한다. 기존 38개에 응대 오류 흐름 13개, 거리 센서 판정(이슈 #27) 5개를 추가해 총 56개다.
+GPIO·센서 없이 일반 PC에서도 판정 로직, ToF 값 변환, 재확인 게이트, VAD 종료 조건, 음성 출력 오류 처리, USB 사운드카드 찾기, API 요청 형식을 검사한다. 기존 38개에 응대 오류 흐름 13개, 거리 센서 판정(이슈 #27) 5개, LCD 화면(그리기·응대 단계별 화면 순서) 11개를 추가해 총 67개다.
 `test_session_safety.py`는 안내 실패 시 녹음 차단, 마이크 오류 종료, 정상 무발화와 구분, HTTP 409 처리를 검사한다. 2개는 로컬 시험용 HTTP 서버와 실제 `SpringClient`를 사용하며, 실제 Spring·DB·하드웨어 시험은 아니다.
 검토 범위·실장비 확인 절차는 [응대 오류 처리 검토안](docs/session-safety-review.md)을 따른다.
 

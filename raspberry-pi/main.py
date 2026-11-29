@@ -16,6 +16,7 @@ from audio_output import AudioOutput, tone_wav
 from camera import capture_jpeg
 from distance_sensor import POLL_INTERVAL, ProximityDetector
 from gate import visitor_present
+from lcd_display import LcdDisplay, NullDisplay
 from tof_sensor import TOF_MAX_MM, TofSensor
 
 DEVICE_ID = "door-01"
@@ -76,7 +77,11 @@ def end_session(server, event_id, reason):
         log(f"  종료 알림 실패({reason}): {exc}")
 
 
-def run_session(sensor, release_cm, server, out):
+def run_session(sensor, release_cm, server, out, lcd=None):
+    # LCD 화면: detect → recording → thinking → done, 실패하면 error, 응대 안 하면 idle.
+    # 끝난 화면은 방문객이 떠나 CLEAR가 될 때까지 유지한다(main에서 idle로 되돌림).
+    lcd = lcd or NullDisplay()
+    lcd.show("detect")
     distance_mm = sensor.last_mm
     jpeg = capture_jpeg()
     log(f"  사진 촬영 {len(jpeg)} bytes")
@@ -85,53 +90,67 @@ def run_session(sensor, release_cm, server, out):
                                     "distanceMm": distance_mm, "capturedAt": now_iso()}, jpeg)
     except ApiError as exc:
         log(f"  이벤트 생성 실패: {exc}")
+        lcd.show("error")
         play_preset(out, FALLBACK_PRESET)
         return
     event_id = resp["eventId"]
     log(f"  이벤트 {event_id}: status={resp.get('status')} action={resp.get('action')}")
     if resp.get("action") != "START_RECEPTION":
         log("  응대 안 함")
+        lcd.show("idle")
         return
 
     # 명세 5.3: 안내 재생 직전 방문객이 아직 있는지 다시 확인한다.
     # 읽을 때마다 새 측정이므로(VL53L5CX 약 0.37초) 3회로 줄여 안내 지연을 1초 안팎으로 둔다.
     if not visitor_present(sensor.read_cm, release_cm, attempts=GATE_ATTEMPTS, interval=0):
         log("  재확인 게이트: 방문객 이탈 → 안내 생략")
+        lcd.show("idle")
         end_session(server, event_id, "VISITOR_LEFT")
         return
     if not play_preset(out, resp["preset"]):
         log("  녹음 안내 실패 → 마이크를 열지 않고 장치 오류 종료")
+        lcd.show("error")
         end_session(server, event_id, "DEVICE_CANCELLED")
         return
 
-    # 안내가 끝난 뒤에만 마이크를 연다.
+    # 안내가 끝난 뒤에만 마이크를 연다. "녹음 중" 화면도 마이크를 열 때 띄운다.
     log("  마이크 개방, 발화 대기")
+    lcd.show("recording")
     try:
         wav = record_utterance()
     except OSError as exc:
         log(f"  마이크 오류 → 장치 오류 종료: {exc}")
+        lcd.show("error")
         end_session(server, event_id, "DEVICE_CANCELLED")
         return
     finally:
         log("  마이크 닫힘")
     if wav is None:
         log("  발화 없음")
+        lcd.show("idle")
         end_session(server, event_id, "TIMEOUT")
         return
     log(f"  녹음 {(len(wav) - 44) / 32000:.1f}초")
+    lcd.show("thinking")
     try:
         resp = server.send_audio(event_id, wav)
     except ApiError as exc:
         if exc.status == 409:
             log(f"  음성 접수 상태 충돌 → 현재 응대 종료(재전송·완료 안내 없음): {exc}")
+            lcd.show("idle")
             return
         log(f"  음성 전송 실패: {exc}")
+        lcd.show("error")
         play_preset(out, FALLBACK_PRESET)
         return
     finally:
         del wav  # 녹음 원본은 남기지 않는다.
     if resp.get("action") == "PLAY_PRESET" and resp.get("preset"):
-        play_preset(out, resp["preset"])
+        preset = resp["preset"]
+        lcd.show("error" if preset.get("presetId") == FALLBACK_PRESET["presetId"] else "done")
+        play_preset(out, preset)
+    else:
+        lcd.show("done")
 
 
 def main():
@@ -152,6 +171,8 @@ def main():
                                  clear_s=args.clear_s)
     sensor = TofSensor()
     out = AudioOutput()
+    lcd = LcdDisplay(log=log)
+    lcd.show("idle")
     server = OfflineServer(out) if args.offline else SpringClient(args.server)
     log(f"서버: {'없음(--offline)' if args.offline else args.server}")
     log(f"감시 시작:접근 <= {args.threshold_cm:g}cm / 해제 >= {args.release_cm:g}cm (종료: Ctrl+C)")
@@ -161,17 +182,20 @@ def main():
             if event == "APPROACH":
                 log(f"APPROACH {sensor.last_mm}mm → 응대 시작")
                 try:
-                    run_session(sensor, args.release_cm, server, out)
+                    run_session(sensor, args.release_cm, server, out, lcd)
                 except OSError as exc:
                     log(f"  장치 오류로 응대 중단: {exc}")
+                    lcd.show("error")
                 log("응대 끝. 방문객이 떠날 때까지 대기")
             elif event == "CLEAR":
                 log("CLEAR → 다음 방문객 감시")
+                lcd.show("idle")
             time.sleep(POLL_INTERVAL)
     except KeyboardInterrupt:
         log("종료")
     finally:
         sensor.close()
+        lcd.close()
     return 0
 
 
