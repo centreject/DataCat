@@ -153,6 +153,15 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         body: e.reason ?? '현관 기기가 오류 안내를 한 번 하고 세션을 닫았어요. 이 방문의 용건은 기록되지 않았어요.',
       );
     }
+    if (e.deviceTrouble) {
+      return _Notice(
+        icon: Icons.build_circle_outlined,
+        color: p.attention,
+        title: '현관 기기를 확인해 주세요',
+        body: '${e.reason ?? '현관 기기 문제로 응대가 끝까지 진행되지 않았어요.'}\n'
+            '방문객의 용건은 기록되지 않았어요. 스냅샷을 확인하고, 계속 반복되면 현관 기기의 전원과 연결을 확인해 주세요.',
+      );
+    }
     if (e.isUrgent) {
       return _Notice(
         icon: Icons.emergency_rounded,
@@ -253,9 +262,13 @@ class _TranscriptBlock extends StatelessWidget {
       final why = switch (e) {
         _ when e.status == EventStatus.waitingAudio => '방문객이 말하기를 기다리는 중이에요.',
         _ when e.status == EventStatus.failed => '오류로 녹음 단계까지 가지 못했어요.',
+        _ when e.deviceTrouble => '현관 기기 문제로 응대가 중간에 끝나 녹음된 말이 없어요.',
         _ when e.category == VisitCategory.packageOnly =>
           '사람이 보이지 않아 안내 음성 없이 조용히 기록만 남겼어요.',
+        _ when e.leftBeforeGreeting => '안내 음성이 나가기 전에 자리를 떠났어요.',
         _ when e.visitorLeftSilently => '안내 음성이 나간 뒤 아무 말 없이 떠났어요.',
+        _ when e.cameraBlocked => '카메라로 확인되지 않아 안내 음성 없이 기록만 남겼어요.',
+        _ when e.noVisitorSeen => '사람이 보이지 않아 안내 음성 없이 기록만 남겼어요.',
         _ => '녹음된 말이 없어요.',
       };
       return Text(why, style: context.text.bodyLarge?.copyWith(color: p.inkSoft));
@@ -296,6 +309,22 @@ class _ProcessTimeline extends StatelessWidget {
 
     if (e.status == EventStatus.failed) {
       steps.add(_Step('서버가 응답하지 않아 오류 안내 후 종료했어요', null, color: p.danger));
+    } else if (e.deviceTrouble) {
+      final why = e.reason ?? '';
+      if (why.contains('분석 실패') || e.processingStatus == '이미지 판단 실패') {
+        steps.add(const _Step('안내 음성을 내보냈어요', null));
+        steps.add(_Step('사진과 음성 분석이 모두 실패해 용건을 접수하지 못했어요', null, color: p.attention));
+      } else if (why.contains('대기 시간 초과')) {
+        steps.add(_Step('현관 기기와 연결이 끊겨 서버가 방문을 자동으로 닫았어요', null, color: p.attention));
+      } else {
+        steps.add(_Step('현관 기기 오류로 응대가 중단됐어요', null, color: p.attention));
+      }
+    } else if (e.cameraBlocked) {
+      steps.add(const _Step('카메라 화면이 가려져 소리 없이 기록했어요', null));
+    } else if (e.noVisitorSeen) {
+      steps.add(const _Step('사람이 보이지 않아 소리 없이 기록했어요', null));
+    } else if (e.leftBeforeGreeting) {
+      steps.add(const _Step('안내 음성을 내보내기 전에 자리를 떠났어요', null));
     } else {
       switch (e.scene) {
         case DoorScene.package:
