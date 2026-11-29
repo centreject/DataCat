@@ -248,6 +248,16 @@ class DemoDataCatApi implements DataCatApi {
         reason: '사람 없음 + 물품 감지',
       ),
       e(
+        at: daysAgoAt(1, 10, 12),
+        stay: const Duration(seconds: 14),
+        eventType: 'VISITOR_TIMEOUT',
+        main: '기타·판단 불가',
+        policy: '장애 안내',
+        processing: '단말 확인 필요',
+        reason: '단말에서 장치 오류로 응대를 중단함',
+        review: true,
+      ),
+      e(
         at: daysAgoAt(1, 9, 20),
         stay: const Duration(seconds: 5),
         status: EventStatus.failed,

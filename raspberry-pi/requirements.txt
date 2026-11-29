@@ -4,3 +4,4 @@ sparkfun_qwiic_vl53l5cx==2.0.0
 Adafruit-Blinka==9.2.0
 opencv-python-headless==5.0.0.93
 webrtcvad-wheels==2.0.14.post1
+Pillow==9.0.1  # lcd_display.py 화면 그리기(Ubuntu 22.04 apt python3-pil과 같은 버전)

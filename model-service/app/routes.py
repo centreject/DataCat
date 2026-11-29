@@ -8,6 +8,7 @@ from app.schemas import (
     Analysis,
     AnalyzeRequest,
     AudioProcessResponse,
+    BaselineResponse,
     DetectResponse,
     TranscribeResponse,
 )
@@ -35,11 +36,30 @@ def detect(request: Request, image: UploadFile = File(...)):
     # Sync handler: FastAPI runs it in a worker thread, so GPU inference doesn't block the event loop.
     model = require(request.app.state.registry, "vision")
     picture = decode_jpeg(read_upload(image))
-    detections = model.detect(picture)
+    # Packages outside the door zone or in a usual photo are dropped (off until configured).
+    detections = request.app.state.baseline.filter(model.detect(picture))
     # If a person is seen, the camera is evidently not blocked, however dark the frame.
     seen_person = any(d.label == "person" for d in detections)
     flags = ["LOW_VISIBILITY"] if low_visibility(picture) and not seen_person else []
     return DetectResponse(detections=detections, flags=flags)
+
+
+@router.post("/vision/baseline", response_model=BaselineResponse)
+def add_baseline(request: Request, image: UploadFile = File(...)):
+    """Register a usual photo (nothing delivered). Day and night photos can both be added."""
+    model = require(request.app.state.registry, "vision")
+    return request.app.state.baseline.add(model.detect(decode_jpeg(read_upload(image))))
+
+
+@router.get("/vision/baseline", response_model=BaselineResponse)
+def get_baseline(request: Request):
+    return request.app.state.baseline.summary()
+
+
+@router.delete("/vision/baseline", response_model=BaselineResponse)
+def clear_baseline(request: Request):
+    """Forget all usual photos (e.g. the things in front of the door were moved)."""
+    return request.app.state.baseline.clear()
 
 
 @router.post("/speech/transcribe", response_model=TranscribeResponse)

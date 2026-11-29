@@ -58,8 +58,10 @@ try {
     $env:CF_TUNNEL_TOKEN = 'config-check-only-not-a-real-token'
 
     $mock = Get-StackConfig -Files @('docker-compose.yml')
-    Assert-Stack (-not $mock.services.api.environment.MOCK_ADMIN_API_KEY) '목업 관리 API 기본값이 열려 있습니다.'
-    Write-Host 'PASS 1/7: mock admin API closed by default'
+    Assert-Stack ($mock.services.api.environment.PSObject.Properties.Name -contains 'MOCK_ADMIN_KEY') 'PR #33의 목업 터널 관리 키 설정이 누락되었습니다.'
+    Assert-Stack (-not $mock.services.api.environment.MOCK_ADMIN_KEY) '목업 터널 관리 키의 기본값은 비어 있어야 합니다.'
+    Assert-Stack ($mock.services.api.environment.PSObject.Properties.Name -notcontains 'MOCK_ADMIN_API_KEY') '이전 PR #32 관리 키 설정이 남아 있습니다.'
+    Write-Host 'PASS 1/7: PR #33 mock tunnel key wiring and empty default'
 
     $server = Get-StackConfig -Files @('docker-compose.server.yml')
     Assert-Spring $server 'datacat-week9' '18080'

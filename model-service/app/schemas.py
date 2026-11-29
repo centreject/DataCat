@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from app.language.purposes import CATALOG
 
@@ -24,12 +24,29 @@ def _check_subtype(model):
 class Detection(BaseModel):
     label: Literal["person", "package", "animal"]
     confidence: float = Field(ge=0, le=1)
+    # Where it is (x1, y1, x2, y2 as ratios of the image), for the door-zone/usual-photo filter.
+    # Private: not part of the API response.
+    _box: tuple[float, float, float, float] | None = PrivateAttr(default=None)
+
+    @property
+    def box(self) -> tuple[float, float, float, float] | None:
+        return self._box
+
+    def at(self, box) -> "Detection":
+        self._box = tuple(float(v) for v in box)
+        return self
 
 
 class DetectResponse(BaseModel):
     detections: list[Detection]
     # LOW_VISIBILITY: the frame shows (almost) nothing — covered lens or unlit hallway.
     flags: list[Literal["LOW_VISIBILITY"]] = Field(default_factory=list)
+
+
+class BaselineResponse(BaseModel):
+    photos: int  # usual photos registered
+    packages: int  # packages remembered across them
+    zone: list[list[float]]  # door zone polygon (ratios); empty = whole image
 
 
 class TranscribeResponse(BaseModel):

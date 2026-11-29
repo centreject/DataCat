@@ -103,6 +103,7 @@ docker run -p 8000:8000 datacat-model-mock
 | `POST /internal/v1/speech/transcribe` | multipart `audio` (WAV PCM 16-bit, 16kHz, mono) | `{"transcript":"..."}` |
 | `POST /internal/v1/language/analyze` | JSON `{"transcript":"..."}` | `{"summary":"20자 이내","purpose":"DELIVERY","subtype":"PARCEL","flags":[]}` |
 | `POST /internal/v1/audio/process` | multipart `audio` | `{"transcript","purpose","subtype","summary","flags"}` — Spring이 실제로 쓰는 음성 경로 |
+| `POST·GET·DELETE /internal/v1/vision/baseline` | multipart `image` (POST만) | 평소 사진 등록·현황·삭제 — 설치용, Spring은 안 씀(아래) |
 | `GET /health` | — | `{"status":"loading"\|"ok"\|"degraded"\|"error","profile":"lite"\|"full"\|"mock"}` |
 
 `purpose` 9개 값과 배송 `subtype`은 [`app/language/purposes.json`](app/language/purposes.json)(덕민님 분류 기획 반영)이 원본이고, 명세 [`API_v1_6.md`](../API_v1_6.md) 7.6에 표로 있다. 분류를 바꿀 때는 이 파일만 고친다.
@@ -110,6 +111,25 @@ docker run -p 8000:8000 datacat-model-mock
 `flags` — 언어: `NO_SPEECH`(발화 없음), `SUMMARY_FROM_TRANSCRIPT`(요약이 말한 내용과 달라 전사문 사용), `RULES_FALLBACK`(LLM 실패로 키워드 규칙). 비전: `LOW_VISIBILITY`(화면에 질감이 거의 없음 — 렌즈 가림. 사람이 보이면 붙지 않음. "카메라 가림" 판단은 Spring이 ToF와 함께).
 
 오류는 모두 `{"code","message"}` (명세 12장): `INVALID_IMAGE`·`INVALID_AUDIO`·`INVALID_REQUEST`(400), `NOT_FOUND`(404), `METHOD_NOT_ALLOWED`(405), `INFERENCE_FAILED`(500), `MODEL_NOT_READY`(503). 업로드는 16MB까지.
+
+### 문 앞 구역과 평소 사진 (설치할 때)
+
+현관 카메라에는 복도 끝·다른 집 문 앞·평소 놓아 둔 상자도 찍혀서, 그대로 두면 배송이 없어도 물품이 잡힌다(11/29 초인종 높이 사진: 빈 복도에서 물품 4개). 두 가지를 설정하면 `vision/detect`가 그런 물품을 뺀다. 설정 전에는 이전과 같다. 명세 7.1·7.1.1.
+
+1. **문 앞 구역**: 설치 각도로 찍은 사진에서 우리 문 앞 바닥 범위를 비율 좌표(0~1)로 정해 환경변수로 넣는다. 물품의 바닥 닿는 점이 구역 밖이면 뺀다.
+   ```
+   PACKAGE_ZONE='[[0.1,0.8],[0.5,0.8],[0.5,1.0],[0.1,1.0]]'
+   ```
+2. **평소 사진**: 배송이 없을 때 설치 카메라로 찍은 사진을 낮·밤 한 장 이상 등록한다. 이 사진들에 있던 물건은 이후 무시한다. 문 앞 물건 배치가 바뀌면 지우고 다시 등록한다.
+   ```
+   curl -F image=@usual_day.jpg   http://localhost:8000/internal/v1/vision/baseline
+   curl -F image=@usual_night.jpg http://localhost:8000/internal/v1/vision/baseline
+   curl http://localhost:8000/internal/v1/vision/baseline            # 현황
+   curl -X DELETE http://localhost:8000/internal/v1/vision/baseline  # 모두 지움
+   ```
+   (`MODEL_API_KEY`를 쓰면 `-H "X-Api-Key: …"` 추가.) 등록 내용은 가중치 폴더의 `package_baseline.json`(Docker는 `/models` 볼륨)에 남는다.
+
+한계: 옆집 택배가 우리 문 앞 구역에 놓이면 구별하지 못한다(사진과 함께 알림이 가므로 사용자가 판단). 평소 상자 위에 새 택배를 겹쳐 놓으면 같은 물건으로 볼 수 있다.
 
 ### Spring 쪽 주의사항
 

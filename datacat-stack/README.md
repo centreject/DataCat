@@ -39,29 +39,39 @@ docker compose -f docker-compose.yml up -d --build
 
 목업은 예시 방문을 돌려주며, 기본 180초마다 시연용 새 방문을 만든다. `MOCK_AUTO_VISIT_SECONDS=0`으로 자동 생성을 끌 수 있다. 사람 방문의 응대 중 표시 시간은 `MOCK_RECEPTION_SECONDS` 기본 20초다.
 
-`/api/v1/_mock/*`는 방문 강제 생성·푸시 시험·발송 상태 조회를 위한 **관리용** 경로다. 외부 터널뿐 아니라 API 직접 포트에도 같은 보호를 적용한다.
+`/api/v1/_mock/*`는 방문 강제 생성·푸시 시험·발송 상태 조회를 위한 시연용 경로다. 접근 정책은 PR #33의 구현을 따른다. #32의 모든 요청에 키를 요구하던 별도 차단 코드는 사용하지 않는다.
 
-| 설정 / 요청 | 결과 |
+| 요청 | 결과 |
 |---|---|
-| `MOCK_ADMIN_API_KEY` 비어 있음 | 404, 관리 API 닫힘 |
-| 키 설정, `X-Api-Key` 누락 또는 불일치 | 401, 실행 차단 |
-| 키 설정, 헤더 일치 | 기존 관리 기능 실행 |
+| 내부 주소로 직접 연결, 터널 헤더 없음 | 관리 키 없이 기존 시연 기능 실행 |
+| 터널 요청, 관리 키 미설정 또는 헤더 누락·불일치 | 403 `MOCK_LOCAL_ONLY`, 실행 차단 |
+| 터널 요청, `MOCK_ADMIN_KEY`와 `X-Mock-Key` 일치 | 기존 시연 기능 실행 |
 
-관리 시험이 필요할 때만 같은 PowerShell 창에서 임시 키를 만든다. 아래 명령은 목업 API 컨테이너를 갱신하므로 운영 중인 시연 환경에서는 담당자와 적용 시점을 맞춘다.
+내부 시연에서는 앱 설정의 서버 주소를 `http://서버PC의IPv4:8080`으로 지정한다. `API_PORT`를 바꿨으면 그 포트를 사용한다. 같은 와이파이여도 외부 터널 주소를 쓰면 터널 요청이므로 앱의 키 없는 시험 버튼은 403으로 차단된다. 일반 방문 조회·프리셋 조회·휴대폰 토큰 등록은 터널에서도 기존대로 동작한다.
+
+서버 PC에서는 키 없이 상태 확인과 방문 생성을 시험할 수 있다.
+
+```powershell
+Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/_mock/push'
+Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/v1/_mock/visits'
+```
+
+밖에서 관리 시험을 해야 할 때만 `.env` 또는 환경변수의 `MOCK_ADMIN_KEY`를 설정하고 API 컨테이너를 갱신한다. 아래 예는 같은 PowerShell 창에서 임시 키를 만드는 방법이다. 시연 중인 서버에서는 담당자와 갱신 시점을 맞춘다.
 
 ```powershell
 $mockBytes = New-Object byte[] 32
 $mockRng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 $mockRng.GetBytes($mockBytes)
 $mockRng.Dispose()
-$env:MOCK_ADMIN_API_KEY = [BitConverter]::ToString($mockBytes).Replace('-', '')
+$env:MOCK_ADMIN_KEY = [BitConverter]::ToString($mockBytes).Replace('-', '')
 docker compose -f docker-compose.yml up -d --build api
-$mockHeaders = @{ 'X-Api-Key' = $env:MOCK_ADMIN_API_KEY }
-Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/_mock/push' -Headers $mockHeaders
-Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/v1/_mock/visits' -Headers $mockHeaders
+$mockHeaders = @{ 'X-Mock-Key' = $env:MOCK_ADMIN_KEY }
+Invoke-RestMethod -Uri 'https://api.teamdatacat.com/api/v1/_mock/push' -Headers $mockHeaders
 ```
 
-포트 변경 시 위 주소도 맞춘다. 키는 URL 쿼리·앱 소스·APK·스크린샷·GitHub에 넣지 않는다. 앱의 목업 시험 버튼은 관리 키를 보내지 않으므로 차단된다. 관리 시험은 위 PowerShell 요청으로 한다. 일반 방문 조회·프리셋 조회·휴대폰 토큰 등록은 기존대로 동작한다. 이 변경은 전체 서비스 로그인/사용자 인증을 구현한 것은 아니다.
+이 예외는 헤더를 붙이는 관리 요청용이다. 현재 앱의 시험 방문 버튼은 키를 보내지 않는다. 키를 URL 쿼리·앱 소스·APK·스크린샷·GitHub에 넣지 않는다. 기존 `MOCK_ADMIN_API_KEY`·`X-Api-Key` 설정은 쓰지 않는다.
+
+구현은 `CF-Connecting-IP` 헤더로 터널 요청을 구분하며 실제 접속 IP가 사설 주소인지 검사하지 않는다. 외부 접근은 Cloudflare Tunnel을 통하도록 유지하고 API 포트를 인터넷에 직접 공개하지 않는다. 이 정책은 서비스 전체의 로그인 기능을 구현한 것은 아니다.
 
 ## 기존 Spring 구성 호환
 
@@ -80,11 +90,11 @@ docker compose -f docker-compose.yml -f docker-compose.spring.yml --profile back
 ## 변경 검증
 
 ```powershell
-& .\check-stack-config.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\check-stack-config.ps1
 docker build -f mock-api/Dockerfile.test -t datacat-mock-admin-tests mock-api
 docker run --rm --network none --read-only --tmpfs /tmp datacat-mock-admin-tests
 ```
 
-첫 명령은 임시 가짜 키와 빈 환경 파일로 7가지 Compose 조합을 검사한다. 기존 `.env`·Firebase 키를 읽지 않으며 컨테이너·볼륨도 변경하지 않는다. 테스트 이미지의 11개 시험은 실제 FCM 대신 모의 발송기를 사용한다. 같은 검사를 `.github/workflows/stack.yml`에서 PR·main 변경 시 실행한다. Spring의 Java 테스트 CI는 기존 `server.yml`이다.
+첫 명령은 임시 가짜 키와 빈 환경 파일로 7가지 Compose 조합을 검사한다. 기존 `.env`·Firebase 키를 읽지 않으며 컨테이너·볼륨도 변경하지 않는다. 테스트 이미지의 11개 시험은 내부 시연 허용·터널 차단·키 예외·부작용 방지·일반 API 유지를 확인하며 실제 FCM 대신 모의 발송기를 사용한다. 같은 검사를 `.github/workflows/stack.yml`에서 PR·main 변경 시 실행한다. Spring의 Java 테스트 CI는 기존 `server.yml`이다.
 
 문제 확인은 선택한 구성과 같은 `-f` 목록으로 `ps`, `logs --tail 80 api`, `stop`을 실행한다. DB를 유지할 때 `down -v`를 사용하지 않는다.

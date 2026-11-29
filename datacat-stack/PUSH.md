@@ -37,7 +37,7 @@ docker compose -f docker-compose.server.yml -f docker-compose.server-fcm.yml exe
 
 `docker-compose.yml`의 `secrets/firebase-service-account.json`이 유효하면 목업 푸시가 켜진다. `/health`의 `push`로 확인한다. Spring의 FCM overlay는 목업 서버를 위한 설정이 아니다.
 
-목업 관리 경로 `/api/v1/_mock/*`는 기본 닫힘이다. 관리 키 설정과 `X-Api-Key` 요청 방법은 [README](README.md#목업-시연과-시험용-api-보호)를 따른다. 일반 앱에 관리 키를 넣지 않는다.
+목업 관리 경로 `/api/v1/_mock/*`는 내부 주소로 직접 연결하면 관리 키 없이 열린다. Cloudflare Tunnel 요청은 기본 403이며, `MOCK_ADMIN_KEY`와 일치하는 `X-Mock-Key` 헤더가 있을 때만 예외로 허용한다. 자세한 요청 방법은 [README](README.md#목업-시연과-시험용-api-보호)를 따른다.
 
 ## 3. 안드로이드 앱 빌드
 
@@ -58,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 1. APK를 휴대폰에 옮겨서 설치 (출처를 알 수 없는 앱 허용 필요할 수 있음)
 2. 앱 실행 후 알림 허용
 3. 설정 → 휴대폰 푸시 알림이 "켜짐 · 사용 중인 서버에 등록됐어요"인지 확인
-4. 실제 Spring은 [서버 시험 도구](README-server.md#2-사진음성종료-api-시험)로 방문을 만든다. 목업은 관리 키를 설정한 PowerShell에서 시험 방문을 만든다. 앱의 목업 시험 버튼은 관리 키가 없어 차단된다.
+4. 실제 Spring은 [서버 시험 도구](README-server.md#2-사진음성종료-api-시험)로 방문을 만든다. 목업은 서버 PC와 같은 와이파이에서 앱 서버 주소를 `http://서버PC의IPv4:<API_PORT>`로 지정하고 설정의 테스트 방문 버튼을 누른다. 같은 와이파이여도 외부 터널 주소를 쓰면 키 없는 시험 버튼은 403으로 차단된다.
 5. 목업의 자동 방문 생성이 켜진 경우 기본 3분마다 새 방문 알림이 온다.
 6. 알림을 눌러 해당 방문 상세와 서버의 방문 번호가 일치하는지 확인한다.
 
@@ -69,10 +69,12 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 | "Firebase 설정 없이 빌드됐어요" | `firebase\google-services.json` 위치 확인 후 다시 빌드 |
 | "알림 권한이 꺼져 있어요" | 휴대폰 설정 → 앱 → DataCat 현관 → 알림 켜고 앱에서 다시 시도 |
 | "등록하지 못했어요" | 데모 모드와 서버 주소 확인. Spring은 `/api/v1/presets`, 목업은 `/health` 응답 확인 |
-| 등록은 됐는데 알림이 안 옴 | Spring은 FCM_ENABLED와 api 로그 확인. 목업은 관리 키 헤더를 붙여 `/_mock/push`의 enabled, lastResult 확인 |
+| 등록은 됐는데 알림이 안 옴 | Spring은 FCM_ENABLED와 api 로그 확인. 목업은 서버 PC에서 `http://localhost:<API_PORT>/api/v1/_mock/push`의 enabled, lastResult 확인 |
 | 다시 빌드한 APK가 설치 안 됨 | 기존 앱 삭제 후 설치 (서명 키가 바뀐 경우) |
 
-`/api/v1/_mock/push`는 관리 키가 일치할 때만 휴대폰 수·마지막 발송 결과·실패 이유를 반환한다. 브라우저 주소창으로 열면 기본 404 또는 키 누락 401이 정상이다. 토큰은 앞뒤 일부만 표시되지만 응답에 포함된 프로젝트 정보나 파일 경로는 공개하지 않는다.
+`/api/v1/_mock/push`는 내부 주소로 열면 휴대폰 수·마지막 발송 결과·실패 이유를 반환한다. 토큰은 앞뒤 일부만 표시되지만 응답에 포함된 프로젝트 정보나 파일 경로는 공개하지 않는다.
+
+`/api/v1/_mock/*`의 차단은 PR #33이 담당한다. 터널을 통한 외부 요청은 403으로 차단하며, 꼭 필요한 관리 요청만 `MOCK_ADMIN_KEY`와 일치하는 `X-Mock-Key` 헤더로 허용한다. 현재 앱은 이 키를 보내지 않는다. 터널 구분은 `CF-Connecting-IP` 헤더 기준이므로 API 포트의 인터넷 직접 공개는 하지 않는다.
 
 ## 5. 알림 규칙
 

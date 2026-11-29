@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 # model-service/ — anchors data paths so they don't depend on the working directory.
@@ -44,10 +44,22 @@ class Settings(BaseSettings):
     stt_wait_s: float = Field(4.0, gt=0)
     llm_wait_s: float = Field(2.0, gt=0)
     stuck_after_s: float = Field(60.0, gt=0)  # /health turns degraded when one inference runs longer
+    # Door zone + usual photos (app/vision/baseline.py, 2026-11-29). Both off until set.
+    # PACKAGE_ZONE='[[0.05,0.6],[0.5,0.6],[0.5,1],[0.05,1]]' — polygon, x/y as ratios of the image.
+    package_zone: list[tuple[float, float]] = []
+    package_baseline_file: str = ""  # default: <weights_dir>/package_baseline.json (Docker volume /models)
+    package_baseline_iou: float = Field(0.3, gt=0, le=1)  # overlap with a usual-photo package = same object
     # Optional shared secret: when set, /internal/v1/* needs header X-Api-Key with this value.
     model_api_key: str = ""
 
     model_config = {"protected_namespaces": ()}
+
+    @field_validator("package_zone")
+    @classmethod
+    def _zone_is_polygon(cls, zone):
+        if zone and (len(zone) < 3 or any(not (0 <= v <= 1) for p in zone for v in p)):
+            raise ValueError("PACKAGE_ZONE needs 3+ points with x, y between 0 and 1")
+        return zone
 
     @property
     def stt_compute_type(self) -> str:
