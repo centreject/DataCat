@@ -125,9 +125,12 @@ class YoloVision:
             ]
         xyxy = torch.cat([b.xyxy.float().cpu() for b in packages])
         conf = torch.cat([b.conf.float().cpu() for b in packages])
+        scale = torch.tensor([image.width, image.height, image.width, image.height], dtype=torch.float32)
+        ratio = (xyxy / scale).tolist()  # box as ratios, for the door-zone/usual-photo filter
         return [
             Detection(label="person" if int(k) == COCO_PERSON else "animal", confidence=round(float(c), 4))
             for c, k in zip(people.boxes.conf, people.boxes.cls)
         ] + [
-            Detection(label="package", confidence=round(float(conf[i]), 4)) for i in nms(xyxy, conf, MERGE_IOU)
+            Detection(label="package", confidence=round(float(conf[i]), 4)).at(ratio[int(i)])
+            for i in nms(xyxy, conf, MERGE_IOU)
         ]
