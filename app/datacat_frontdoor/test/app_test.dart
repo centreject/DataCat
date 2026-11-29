@@ -24,6 +24,10 @@ Future<EventStore> _pumpApp(WidgetTester tester) async {
 
 void main() {
   testWidgets('홈: 가장 최근 방문과 오늘 요약을 보여준다', (tester) async {
+    // 기본 테스트 화면(800×600)에서는 최근 방문 카드 아래의 오늘 요약이 아직 만들어지지 않는다.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final store = await _pumpApp(tester);
 
     expect(store.events, isNotEmpty);
@@ -65,6 +69,10 @@ void main() {
   });
 
   testWidgets('설정: 데모 모드를 끄면 실제 서버 연결로 바뀐다', (tester) async {
+    // 설정 목록은 화면에 보이는 칸만 만든다. 데모 모드 스위치까지 보이게 화면을 키운다.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final store = await _pumpApp(tester);
     expect(store.api.isDemo, isTrue);
 
