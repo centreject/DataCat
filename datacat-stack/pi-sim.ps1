@@ -4,6 +4,7 @@
 #   .\pi-sim.ps1 -Kind package             물품만 있음
 #   .\pi-sim.ps1 -Kind empty               아무것도 없음 (오탐)
 #   .\pi-sim.ps1 -Kind person -Trigger BUTTON
+#   .\pi-sim.ps1 -Api http://localhost:8080  기존 Spring 호환 구성의 주소 명시
 #
 # 모의 모델 서비스는 파일 이름(person, package, animal, empty)으로 결과를 정한다.
 # 같은 기기에서 30초 안에 다시 보내면 서버가 같은 방문으로 합친다.
@@ -17,12 +18,13 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if (-not $Api) {
-  $port = '8080'
+  $port = '18080'
   $envFile = Join-Path $PSScriptRoot '.env'
   if (Test-Path $envFile) {
-    $m = Select-String -Path $envFile -Pattern '^API_PORT=(\d+)'
+    $m = Select-String -Path $envFile -Pattern '^DATACAT_TEST_API_PORT=(\d+)\s*$'
     if ($m) { $port = $m.Matches[0].Groups[1].Value }
   }
+  if ($env:DATACAT_TEST_API_PORT) { $port = $env:DATACAT_TEST_API_PORT }
   $Api = "http://localhost:$port"
 }
 

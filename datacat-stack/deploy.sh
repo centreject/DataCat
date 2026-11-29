@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 서버 PC(리눅스)에서 최신 코드로 다시 띄운다.   사용: ./deploy.sh
+# 목업 데모용 재실행 스크립트. 실제 Spring 실행은 README-server.md를 따른다.
+# 사용: ./deploy.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 git pull --ff-only || echo "git pull 건너뜀 (git 저장소가 아니거나 로컬 변경 있음)"

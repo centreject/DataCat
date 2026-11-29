@@ -70,17 +70,6 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # 모델 서버 (GPU 있는 서버 PC 에서만). 모델 담당의 Dockerfile 이 나오면 주석을 푼다.
-  # model:
-  #   build: ../model-service
-  #   profiles: ["gpu"]
-  #   deploy:
-  #     resources:
-  #       reservations:
-  #         devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
-  #   healthcheck:
-  #     test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-
   # 집 밖(Pi, 팀원 폰)에서 HTTPS 로 접속할 때 (--profile tunnel)
   tunnel:
     image: cloudflare/cloudflared:latest
