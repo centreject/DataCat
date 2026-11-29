@@ -40,6 +40,23 @@ class ProximityTests(unittest.TestCase):
         self.assertEqual(events[3:12], [None] * 9)  # 중간에 다시 가까워지면 처음부터 센다.
         self.assertEqual(events[12], "CLEAR")
 
+    def test_clear_by_time_not_sample_count(self):
+        # 이슈 #27-2: 측정 주기(여기서는 0.4초)와 관계없이 해제 거리 밖이 clear_s 동안 이어져야 CLEAR
+        times = iter(i * 0.4 for i in range(20))
+        detector = ProximityDetector(30, 40, clear_s=3.0, clock=lambda: next(times))
+        events = [detector.update(v) for v in [20, 20, 20] + [50] * 9]
+        self.assertEqual(events[2], "APPROACH")
+        self.assertEqual(events[3:11], [None] * 8)  # 1.2초부터 4.0초까지 2.8초
+        self.assertEqual(events[11], "CLEAR")       # 4.4초: 3.2초 지남
+
+    def test_clear_time_restarts_when_visitor_returns(self):
+        times = iter(i * 0.5 for i in range(30))
+        detector = ProximityDetector(30, 40, clear_s=2.0, clock=lambda: next(times))
+        values = [20, 20, 20, 50, 50, 50, 20] + [50] * 5
+        events = [detector.update(v) for v in values]
+        self.assertNotIn("CLEAR", events[:11])
+        self.assertEqual(events[11], "CLEAR")
+
     def test_invalid_thresholds_are_rejected(self):
         for near, far in [(40, 30), (30, 30), (1, 20), (30, 401), (float("nan"), 40)]:
             with self.subTest(near=near, far=far), self.assertRaises(ValueError):

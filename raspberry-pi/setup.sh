@@ -34,11 +34,16 @@ echo "== Python 가상환경"
 .venv/bin/pip install -q -r requirements.txt
 
 echo "== 장치 확인"
-if sudo i2cdetect -y 1 | grep -q ' 29'; then echo "   ToF(VL53L5CX/VL53L0X): OK (0x29)"; else echo "   ToF: 안 보임 — 배선 확인"; fi
+# 명령 출력을 먼저 받아 검사한다. `cmd | grep -q`는 grep이 먼저 끝나면 pipefail로 실패(141)가 되어
+# 장치가 있어도 없다고 나올 수 있다.
+I2C=$(sudo i2cdetect -y 1 2>/dev/null || true)
+PLAY=$(sudo aplay -l 2>/dev/null || true)
+if grep -q ' 29' <<<"$I2C"; then echo "   ToF(VL53L5CX/VL53L0X): OK (0x29)"; else echo "   ToF: 안 보임 — 배선 확인"; fi
 if [ -e /dev/video0 ]; then echo "   웹캠: OK (/dev/video0)"; else echo "   웹캠: 없음"; fi
-if sudo arecord -l 2>/dev/null | grep -q 'USB Audio'; then echo "   USB 마이크: OK"; else echo "   USB 마이크: 없음"; fi
+# 마이크와 스피커 이름이 모두 "USB Audio Device"라 USB ID로 구분한다(audio_input.py, audio_output.py와 같음).
+if grep -qx '0c76:160a' /proc/asound/card*/usbid 2>/dev/null; then echo "   USB 마이크: OK"; else echo "   USB 마이크: 없음"; fi
 if grep -qx '0d8c:0012' /proc/asound/card*/usbid 2>/dev/null; then echo "   USB 스피커: OK"
-elif sudo aplay -l 2>/dev/null | grep -q 'Headphones'; then echo "   USB 스피커 없음 → 3.5mm 출력 사용"; else echo "   스피커: 없음"; fi
+elif grep -q 'Headphones' <<<"$PLAY"; then echo "   USB 스피커 없음 → 3.5mm 출력 사용"; else echo "   스피커: 없음"; fi
 
 echo
 [ -n "${NEED_REBOOT:-}" ] && echo "※ 재부팅하세요: sudo reboot"

@@ -3,7 +3,9 @@ import unittest
 
 from distance_sensor import ProximityDetector
 from gate import visitor_present
-from tof_sensor import L5CX_STALE_S, TOF_MAX_MM, L5cxDevice, TofSensor
+from unittest.mock import patch
+
+from tof_sensor import TOF_MAX_MM, L5cxDevice, TofSensor
 
 
 class FakeVl53l0x:
@@ -60,26 +62,32 @@ class FakeL5cxData:
 
 
 class FakeL5cx:
-    """qwiic_vl53l5cx 대신 프레임을 하나씩 내준다. None은 새 측정 없음."""
+    """qwiic_vl53l5cx 대신 프레임을 하나씩 내준다. None이나 빈 목록은 새 측정 없음."""
 
     def __init__(self, frames):
         self.frames = list(frames)
         self.pending = None
+        self.checks = 0
 
     def check_data_ready(self):
-        self.pending = self.frames.pop(0)
+        self.checks += 1
+        self.pending = self.frames.pop(0) if self.frames else None
         return self.pending is not None
 
     def get_ranging_data(self):
         return self.pending
 
 
+def frame(mm, status=5):
+    return FakeL5cxData([mm] * 64, [status] * 64)
+
+
+@patch("tof_sensor.time.sleep", lambda _: None)
 class L5cxDeviceTests(unittest.TestCase):
     def device(self, frames):
         device = L5cxDevice.__new__(L5cxDevice)
         device.sensor = FakeL5cx(frames)
         device.last_mm = L5cxDevice.NO_TARGET_MM
-        device.last_at = time.monotonic()
         return device
 
     def test_nearest_valid_zone_wins(self):
@@ -87,24 +95,44 @@ class L5cxDeviceTests(unittest.TestCase):
         statuses = [5] * 64
         distances[10], statuses[10] = 150, 255   # 무효 구역은 무시
         distances[20] = 400
-        distances[30] = 20                       # 3cm 미만은 무시
-        frame = FakeL5cxData(distances, statuses)
-        self.assertEqual(self.device([frame]).range, 400)
+        self.assertEqual(self.device([FakeL5cxData(distances, statuses)]).range, 400)
 
     def test_no_valid_zone_is_no_target(self):
-        frame = FakeL5cxData([500] * 64, [255] * 64)
-        self.assertEqual(self.device([frame]).range, L5cxDevice.NO_TARGET_MM)
+        self.assertEqual(self.device([frame(500, 255)]).range, L5cxDevice.NO_TARGET_MM)
 
-    def test_keeps_last_value_until_next_frame(self):
-        frame = FakeL5cxData([600] * 64, [9] * 64)
-        device = self.device([frame, None])
-        self.assertEqual(device.range, 600)
-        self.assertEqual(device.range, 600)
+    def test_covered_sensor_is_failure_not_empty_doorway(self):
+        # 이슈 #27-1: 손으로 가리면(모든 구역 3cm 미만) 빈 현관이 아니라 측정 실패
+        distances = [12] * 64
+        distances[5] = 900
+        sensor = TofSensor(device=self.device([FakeL5cxData(distances, [5] * 64)]))
+        self.assertIsNone(sensor.read_cm())
+        self.assertEqual(sensor.last_mm, 12)
 
-    def test_stale_data_is_failure(self):
-        device = self.device([None])
-        device.last_at -= L5CX_STALE_S + 1
-        self.assertIsNone(TofSensor(device=device).read_cm())
+    def test_covered_sensor_never_clears_visitor(self):
+        sensor = TofSensor(device=self.device([frame(250)] * 3 + [frame(10)] * 45))
+        detector = ProximityDetector(30, 40)
+        events = [detector.update(sensor.read_cm()) for _ in range(43)]
+        self.assertEqual(events.count("APPROACH"), 1)
+        self.assertNotIn("CLEAR", events)
+        self.assertFalse(visitor_present(sensor.read_cm, 40, sleep=lambda _: None))
+
+    def test_waits_for_new_frame_instead_of_repeating(self):
+        # 이슈 #27-2: 새 프레임이 없으면 이전 값을 다시 주지 않고 다음 프레임을 기다린다.
+        device = self.device([frame(600), None, None, frame(250)])
+        self.assertEqual(device.range, 600)
+        self.assertEqual(device.range, 250)
+        self.assertEqual(device.sensor.checks, 4)
+
+    def test_long_pause_before_read_is_not_failure(self):
+        # 이슈 #27-3: 응대로 오래 읽지 않았어도 읽기 시작부터 기다리므로 정상 센서는 오류가 아니다.
+        device = self.device([None, frame(700)])
+        with patch("tof_sensor.time.monotonic", side_effect=[1000.0, 1000.0, 1000.1]):
+            self.assertEqual(device.range, 700)
+
+    def test_no_frame_within_timeout_is_failure(self):
+        device = self.device([])
+        with patch("tof_sensor.time.monotonic", side_effect=[0.0, 1.0, 2.5]):
+            self.assertIsNone(TofSensor(device=device).read_cm())
 
 
 if __name__ == "__main__":
