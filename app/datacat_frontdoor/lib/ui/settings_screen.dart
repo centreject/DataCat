@@ -141,7 +141,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final api = scope.store.api;
         if (!identical(api, _presetsFor)) {
           _presetsFor = api;
-          _presets = api.fetchPresets();
+          // 서버 주소가 바뀌면 이전 요청은 FutureBuilder가 더 이상 듣지 않는다.
+          // 그 요청이 실패해도 처리되지 않은 오류로 남지 않게 한다 (화면에는 FutureBuilder가 보여 준다).
+          _presets = api.fetchPresets()..ignore();
         }
 
         return ListView(
