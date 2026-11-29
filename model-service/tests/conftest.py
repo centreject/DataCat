@@ -8,10 +8,12 @@ from app.registry import ModelRegistry
 
 
 @pytest.fixture(autouse=True)
-def _default_profile(monkeypatch):
+def _default_profile(monkeypatch, tmp_path):
     # Tests assume the default profile regardless of the developer's shell.
-    for name in ("MODEL_PROFILE", "BUILD_COMMIT", "MODEL_API_KEY"):
+    for name in ("MODEL_PROFILE", "BUILD_COMMIT", "MODEL_API_KEY", "PACKAGE_ZONE"):
         monkeypatch.delenv(name, raising=False)
+    # Never read or write the real usual-photo file next to the weights.
+    monkeypatch.setenv("PACKAGE_BASELINE_FILE", str(tmp_path / "package_baseline.json"))
 
 
 @pytest.fixture(scope="session")

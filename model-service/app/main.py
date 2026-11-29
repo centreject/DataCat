@@ -16,6 +16,7 @@ from app.config import Settings
 from app.errors import REQUEST_ID, error_body, install_error_handlers
 from app.registry import ModelRegistry, load_registry
 from app.routes import router
+from app.vision.baseline import PackageBaseline
 
 log = logging.getLogger(__name__)
 
@@ -160,6 +161,7 @@ def create_app(
     docs = {} if not settings.model_api_key else {"docs_url": None, "redoc_url": None, "openapi_url": None}
     app = FastAPI(title="DataCat model service", lifespan=lifespan, **docs)
     app.state.settings = settings
+    app.state.baseline = PackageBaseline.from_settings(settings)
     app.state.registry = None
     app.state.load_failed = False
     install_error_handlers(app)

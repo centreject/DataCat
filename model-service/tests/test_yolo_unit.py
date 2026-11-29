@@ -38,6 +38,11 @@ def stub_vision(people, packages, packages_ft=()) -> YoloVision:
     return vision
 
 
+def api(detections):
+    """What the API returns (the box ratios stay internal)."""
+    return [d.model_dump() for d in detections]
+
+
 def test_ultralytics_never_pip_installs_at_runtime():
     # Ultralytics silently pip-installs missing requirements (it did for CLIP); in a container or at a
     # demo that means network access and unpinned versions. Dependencies come from requirements.txt.
@@ -61,16 +66,24 @@ def test_person_model_also_looks_for_birds_cats_dogs():
 
 def test_maps_both_models_to_labels_with_rounded_confidence():
     vision = stub_vision(people=[0.912345], packages=[0.5, 0.33333])
-    assert vision.detect(Image.new("RGB", (200, 200))) == [
+    assert api(vision.detect(Image.new("RGB", (200, 200)))) == api([
         Detection(label="person", confidence=0.9123),
         Detection(label="package", confidence=0.5),
         Detection(label="package", confidence=0.3333),
-    ]
+    ])
+
+
+def test_package_boxes_are_kept_as_image_ratios():
+    # For the door-zone/usual-photo filter (app/vision/baseline.py).
+    vision = stub_vision([], packages=[0.5])
+    vision.package_model.boxes = [[50, 100, 150, 200]]
+    (found,) = vision.detect(Image.new("RGB", (200, 400)))
+    assert found.box == pytest.approx((0.25, 0.25, 0.75, 0.5))
 
 
 def test_package_found_by_both_models_counts_once():
     vision = stub_vision([], packages=[0.3], packages_ft=[0.8])  # both default to the same box
-    assert vision.detect(Image.new("RGB", (200, 200))) == [Detection(label="package", confidence=0.8)]
+    assert api(vision.detect(Image.new("RGB", (200, 200)))) == [{"label": "package", "confidence": 0.8}]
 
 
 def test_packages_from_either_model_are_kept():
@@ -132,7 +145,7 @@ def test_without_fine_tuned_weights_zero_shot_still_finds_packages():
     # Fine-tuned weights missing (offline first start): vision keeps working with prompts only.
     vision = stub_vision([], packages=[0.6])
     vision.package_ft_model = None
-    assert vision.detect(Image.new("RGB", (200, 200))) == [Detection(label="package", confidence=0.6)]
+    assert api(vision.detect(Image.new("RGB", (200, 200)))) == [{"label": "package", "confidence": 0.6}]
 
 
 def test_package_weights_download_retries_after_a_transient_failure(monkeypatch, tmp_path):

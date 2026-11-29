@@ -36,6 +36,71 @@
         }
       }
     },
+    "/internal/v1/vision/baseline": {
+      "get": {
+        "summary": "Get Baseline",
+        "operationId": "get_baseline_internal_v1_vision_baseline_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaselineResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add Baseline",
+        "description": "Register a usual photo (nothing delivered). Day and night photos can both be added.",
+        "operationId": "add_baseline_internal_v1_vision_baseline_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_baseline_internal_v1_vision_baseline_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaselineResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청·파일 형식 오류: {code: INVALID_REQUEST | INVALID_IMAGE | INVALID_AUDIO, message}"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Clear Baseline",
+        "description": "Forget all usual photos (e.g. the things in front of the door were moved).",
+        "operationId": "clear_baseline_internal_v1_vision_baseline_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaselineResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/v1/speech/transcribe": {
       "post": {
         "summary": "Transcribe",
@@ -269,6 +334,49 @@
           "summary"
         ],
         "title": "AudioProcessResponse"
+      },
+      "BaselineResponse": {
+        "properties": {
+          "photos": {
+            "type": "integer",
+            "title": "Photos"
+          },
+          "packages": {
+            "type": "integer",
+            "title": "Packages"
+          },
+          "zone": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Zone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "photos",
+          "packages",
+          "zone"
+        ],
+        "title": "BaselineResponse"
+      },
+      "Body_add_baseline_internal_v1_vision_baseline_post": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image"
+        ],
+        "title": "Body_add_baseline_internal_v1_vision_baseline_post"
       },
       "Body_audio_process_internal_v1_audio_process_post": {
         "properties": {
