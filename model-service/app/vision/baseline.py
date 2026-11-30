@@ -26,6 +26,7 @@ from app.schemas import Detection
 log = logging.getLogger(__name__)
 KST = timezone(timedelta(hours=9))
 Box = tuple[float, float, float, float]  # x1, y1, x2, y2 as ratios of image width/height
+_EDGE_EPS = 1e-9
 
 
 def foot(box: Box) -> tuple[float, float]:
@@ -33,11 +34,27 @@ def foot(box: Box) -> tuple[float, float]:
     return (box[0] + box[2]) / 2, box[3]
 
 
+def _on_segment(point: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> bool:
+    x, y = point
+    x1, y1 = a
+    x2, y2 = b
+    cross = (x - x1) * (y2 - y1) - (y - y1) * (x2 - x1)
+    if abs(cross) > _EDGE_EPS * max(1.0, abs(x2 - x1) + abs(y2 - y1)):
+        return False
+    return (
+        min(x1, x2) - _EDGE_EPS <= x <= max(x1, x2) + _EDGE_EPS
+        and min(y1, y2) - _EDGE_EPS <= y <= max(y1, y2) + _EDGE_EPS
+    )
+
+
 def in_zone(point: tuple[float, float], zone: list[tuple[float, float]]) -> bool:
-    """Ray casting: is the point inside the polygon?"""
+    """Ray casting with polygon edges included (so a parcel touching y=1.0 still counts)."""
     x, y = point
     inside = False
-    for (x1, y1), (x2, y2) in zip(zone, zone[1:] + zone[:1]):
+    for a, b in zip(zone, zone[1:] + zone[:1]):
+        if _on_segment(point, a, b):
+            return True
+        (x1, y1), (x2, y2) = a, b
         if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
             inside = not inside
     return inside
@@ -67,45 +84,62 @@ class PackageBaseline:
 
     def _load(self) -> list[dict]:
         try:
-            return json.loads(self.path.read_text(encoding="utf-8"))["photos"] if self.path.exists() else []
+            if not self.path.exists():
+                return []
+            photos = json.loads(self.path.read_text(encoding="utf-8"))["photos"]
+            if not isinstance(photos, list) or not all(
+                isinstance(p, dict) and isinstance(p.get("boxes"), list) for p in photos
+            ):
+                raise ValueError("invalid usual-photo format")
+            return photos
         except (OSError, ValueError, KeyError, TypeError):
             log.exception("usual-photo file %s unreadable; starting without usual photos", self.path)
             return []
 
-    def _save(self) -> None:
+    def _save(self, photos: list[dict]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"photos": self.photos}, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.write_text(json.dumps({"photos": photos}, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.path)  # atomic: a crash never leaves half a file
 
-    def summary(self) -> dict:
+    def _summary(self, photos: list[dict]) -> dict:
         return {
-            "photos": len(self.photos),
-            "packages": sum(len(p["boxes"]) for p in self.photos),
+            "photos": len(photos),
+            "packages": sum(len(p["boxes"]) for p in photos),
             "zone": [list(p) for p in self.zone],
         }
+
+    def summary(self) -> dict:
+        with self._lock:
+            return self._summary(self.photos)
 
     def add(self, detections: list[Detection]) -> dict:
         """Register one usual photo: remember where its packages are."""
         boxes = [list(d.box) for d in detections if d.label == "package" and d.box is not None]
+        entry = {"registeredAt": datetime.now(KST).isoformat(timespec="seconds"), "boxes": boxes}
         with self._lock:
-            self.photos.append({"registeredAt": datetime.now(KST).isoformat(timespec="seconds"), "boxes": boxes})
-            self._save()
-        log.info("usual photo registered: %d package(s), %d photo(s) in total", len(boxes), len(self.photos))
-        return self.summary()
+            updated = [*self.photos, entry]
+            self._save(updated)
+            self.photos = updated
+            out = self._summary(self.photos)
+        log.info("usual photo registered: %d package(s), %d photo(s) in total", len(boxes), out["photos"])
+        return out
 
     def clear(self) -> dict:
         with self._lock:
+            self._save([])
             self.photos = []
-            self._save()
+            out = self._summary(self.photos)
         log.info("usual photos cleared")
-        return self.summary()
+        return out
 
     def filter(self, detections: list[Detection]) -> list[Detection]:
         """Drop packages outside the door zone or already in a usual photo. People and animals stay."""
-        if not self.zone and not self.photos:
+        with self._lock:
+            photos = list(self.photos)
+        if not self.zone and not photos:
             return detections
-        usual = [tuple(b) for p in self.photos for b in p["boxes"]]
+        usual = [tuple(b) for p in photos for b in p["boxes"]]
         kept = []
         for d in detections:
             if d.label != "package" or d.box is None:
