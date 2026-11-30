@@ -1,12 +1,12 @@
 # 서버 Docker 통합 시험
 
-기준: main c681ace, PR #9 병합 이후. 2026-10-28.
+서버 실행 기준 구성: `docker-compose.server.yml`. 실행 안내 정리: 2026-11-27.
 
 실제 모델과 Pi를 연결하는 절차는 [10주차 실장비 통합 시험](week10-integration.md)을 따른다.
 
 ## 구성과 출처
 
-feature/app-design의 datacat-stack (db99369)의 api/db/model 구성과 MySQL 8.4·사진 Volume 설계를 바탕으로 한다. 현재 main에 Flutter 앱 폴더가 없으므로 `docker-compose.server.yml` 하나로 서버 세 부분을 먼저 실행한다. 기존 앱용 docker-compose.yml 및 docker-compose.spring.yml과 함께 합쳐 실행하는 파일이 아니다. 향후 앱 브랜치 통합 때 이 서버 구성을 앱 스택에 연결한다.
+이 파일은 Spring·MySQL·모의 모델을 실행하는 기준 구성이다. 현재 main에 서버·모델·Flutter 앱 코드가 모두 있다. 서버만 시험할 때는 `docker-compose.server.yml` 하나를 사용한다. 웹 앱도 필요하면 `docker-compose.server-app.yml`을 추가한다. 목업용 기본 파일 `docker-compose.yml`이나 기존 호환용 `docker-compose.spring.yml`을 이 기준 구성과 합치지 않는다.
 
 | 서비스 | 호스트에서 접근 | 컨테이너 간 주소 | 저장 |
 |---|---|---|---|
@@ -73,7 +73,7 @@ docker compose -f docker-compose.server.yml up -d --wait --wait-timeout 300
 docker compose -f docker-compose.server.yml logs --tail 80 api db model
 ```
 
-로그를 공유할 때 개인 사진·전사문·비밀번호·서비스 계정 파일을 붙이지 않는다. 포트 충돌이면 server.env.example을 `.env`로 복사해서 DATACAT_TEST_*_PORT를 바꾸고 접속 URL도 맞춘다. DB 비밀번호 변경은 기존 Volume의 DB 사용자 비밀번호를 자동 변경하지 않는다. 처음 만든 DB 비밀번호를 유지하거나 DB 사용자 설정을 함께 변경한다.
+로그를 공유할 때 개인 사진·전사문·비밀번호·서비스 계정 파일을 붙이지 않는다. 포트 충돌이면 `server.env.example`의 필요한 DATACAT_TEST_*_PORT 항목만 기존 `.env`에 반영하고 접속 URL도 맞춘다. 기존 `.env`를 예제 파일로 덮어쓰지 않는다. DB 비밀번호 변경은 기존 Volume의 DB 사용자 비밀번호를 자동 변경하지 않는다. 처음 만든 DB 비밀번호를 유지하거나 DB 사용자 설정을 함께 변경한다.
 
 ## 5. Android 푸시 후속 시험
 
@@ -90,12 +90,21 @@ Test-Path가 True일 때만 진행한다. 앱의 서버 주소를 `http://PC의I
 
 FCM을 켠 상태의 이후 up/stop 명령에는 두 -f 파일을 함께 사용한다. 기본 파일만으로 다시 up하면 FCM이 꺼진 구성으로 돌아간다. 실제 수신·같은 방문 알림 갱신·상세 일치·중복 알림 여부는 휴대폰에서 관찰한다.
 
+## 6. 웹 앱·터널 추가
+
+```powershell
+docker compose -f docker-compose.server.yml -f docker-compose.server-app.yml up -d --build --wait --wait-timeout 300
+```
+
+웹 앱은 기본 8081 포트에서 같은 프로젝트의 Spring으로 요청한다. 푸시도 켜려면 FCM 키 환경변수를 유지하고 위 명령에 `-f docker-compose.server-fcm.yml`을 추가한다. 터널은 담당자와 연결 대상을 확인한 뒤 `--profile tunnel`을 추가한다. 실제 Cloudflare 호스트명 설정·기존 서비스 전환은 별도 작업이다.
+
+기존 `datacat` 프로젝트를 사용 중이면 [기존 구성 호환 안내](README.md#기존-spring-구성-호환)를 먼저 확인한다. `datacat-week9`로 실행한다고 기존 `datacat`의 DB·토큰이 이동하지 않는다.
+
 ## 검증 범위
 
-- Compose v5.5.1로 기본 파일과 FCM overlay의 config 검사 통과. 기본 api/db/model 세 서비스, 서로 다른 호스트 포트, DB·사진 Volume, FCM 키와 사진 Volume의 공존을 확인했다.
-- Python 시험 스크립트 문법 검사 완료. 실제 실행 결과는 함께 제공하는 검증 기록을 따른다.
-- Java 21의 Spring 실행 JAR·모의 모델·임시 H2 파일 DB로 위 시험 스크립트의 run과 서버 재시작 후 verify가 모두 PASS였다. 이 결과는 HTTP 흐름과 시험 스크립트 검증이며, Docker의 MySQL·Volume 검증은 1~3번으로 진행한다.
-- 사용자 PC의 Docker 이미지 빌드·MySQL·Volume 재생성 시험은 위 명령으로 확인해야 한다. 파일 전달만으로 Docker 실행 완료로 기록하지 않는다.
-- 이 문서의 기본 구성은 모의 모델을 사용한다. 실제 Pi와 스피커 재생은 [10주차 실장비 통합 시험](week10-integration.md)에서 확인한다.
+- 기존 Docker 사진·음성·종료 API 시험과 재생성 후 기록·사진 유지 결과는 9주차 실행 기록에 해당한다.
+- 세션 오류 종료·자동 만료와 Windows/휴대폰 후속 검증 기록은 [11주차 검증 기록](../server/docs/week11-verification.md)을 따른다.
+- 새 구성 변경의 검증 범위는 `check-stack-config.ps1`과 PR 검증 결과를 확인한다. Compose config 성공은 실제 이미지 빌드·앱 화면·터널 접속 성공을 뜻하지 않는다.
+- 기본 구성은 모의 모델을 사용한다. 실제 Pi·스피커·모델 통합은 별도로 수행한다.
 
-참고: https://docs.docker.com/compose/how-tos/startup-order/ · https://docs.docker.com/compose/how-tos/project-name/
+참고: https://docs.docker.com/compose/how-tos/startup-order/ · https://docs.docker.com/compose/how-tos/project-name/ · https://docs.docker.com/compose/how-tos/multiple-compose-files/extends/

@@ -105,6 +105,8 @@ class EventTile extends StatelessWidget {
                       style: context.text.titleMedium,
                     ),
                     if (event.status == EventStatus.failed ||
+                        event.deviceTrouble ||
+                        event.leftBeforeGreeting ||
                         event.visitorLeftSilently) ...[
                       const SizedBox(height: 2),
                       Text(

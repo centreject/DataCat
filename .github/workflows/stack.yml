@@ -1,0 +1,44 @@
+name: stack
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'datacat-stack/**'
+      - 'server/Dockerfile'
+      - '.github/workflows/stack.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'datacat-stack/**'
+      - 'server/Dockerfile'
+      - '.github/workflows/stack.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stack-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Mock admin API and Compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check Compose configurations without starting services
+        shell: pwsh
+        run: ./datacat-stack/check-stack-config.ps1
+
+      - name: Build mock API test image
+        run: docker build -f datacat-stack/mock-api/Dockerfile.test -t datacat-mock-admin-tests datacat-stack/mock-api
+
+      - name: Run mock API access and side effect tests
+        run: docker run --rm --network none --read-only --tmpfs /tmp datacat-mock-admin-tests

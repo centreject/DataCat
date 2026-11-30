@@ -87,7 +87,23 @@ enum DoorScene { empty, package, person, personWithPackage }
 extension VisitEventView on VisitEvent {
   VisitCategory get category => VisitCategory.of(this);
 
-  bool get visitorLeftSilently => eventType == 'VISITOR_TIMEOUT';
+  /// 현관 기기 쪽 문제로 응대가 끝까지 가지 못한 방문 (명세 v1.6.1 6.4·6.3).
+  /// Pi의 DEVICE_CANCELLED, 서버의 120초 자동 만료, 이미지·음성 분석 동시 실패가 여기에 해당한다.
+  /// 서버는 이때 status를 COMPLETED로 두고 responsePolicy·processingStatus로만 알려 준다.
+  bool get deviceTrouble =>
+      responsePolicy == '장애 안내' || processingStatus == '단말 확인 필요';
+
+  /// 안내 음성이 나가기 전에 방문객이 떠남 (Pi의 /end reason VISITOR_LEFT → 서버 reason "안내 전 이탈")
+  bool get leftBeforeGreeting =>
+      eventType == 'VISITOR_TIMEOUT' && !deviceTrouble && (reason ?? '').contains('안내 전 이탈');
+
+  /// 안내 음성이 나간 뒤 아무 말 없이 떠남 (/end reason TIMEOUT)
+  bool get visitorLeftSilently =>
+      eventType == 'VISITOR_TIMEOUT' && !deviceTrouble && !leftBeforeGreeting;
+
+  /// 사람·물품이 없어 안내 음성 없이 기록만 남긴 감지 (판정표 A4 카메라 가림, A5 사람 없음)
+  bool get cameraBlocked => eventType == 'CAMERA_BLOCKED';
+  bool get noVisitorSeen => eventType == 'NO_VISITOR';
 
   bool get isUrgent =>
       category == VisitCategory.emergency ||
@@ -97,6 +113,7 @@ extension VisitEventView on VisitEvent {
   /// 사용자가 한 번 들여다봐야 하는 기록
   bool get needsAttention =>
       needsReview ||
+      deviceTrouble ||
       isUrgent ||
       category == VisitCategory.safety ||
       status == EventStatus.failed;
@@ -106,13 +123,25 @@ extension VisitEventView on VisitEvent {
     if (hasSummary) return summary!.trim();
     if (status == EventStatus.failed) return '처리하지 못한 방문';
     if (status == EventStatus.waitingAudio) return '방문객의 말을 듣는 중';
+    if (deviceTrouble) return '현관 기기 확인이 필요한 방문';
+    if (leftBeforeGreeting) return '안내 전에 떠난 방문객';
     if (visitorLeftSilently) return '용건 없이 떠난 방문객';
+    if (cameraBlocked) return '카메라가 가려져 확인하지 못했어요';
+    if (noVisitorSeen) return '현관 앞에 사람이 없었어요';
     if (category == VisitCategory.packageOnly) return '문 앞에 물품이 놓였어요';
     return '용건이 기록되지 않은 방문';
   }
 
   DoorScene get scene {
-    if (status == EventStatus.failed || visitorLeftSilently) {
+    if (deviceTrouble && category == VisitCategory.packageOnly) {
+      return DoorScene.package;
+    }
+    if (status == EventStatus.failed ||
+        deviceTrouble ||
+        leftBeforeGreeting ||
+        visitorLeftSilently ||
+        cameraBlocked ||
+        noVisitorSeen) {
       return DoorScene.empty;
     }
     return switch (category) {

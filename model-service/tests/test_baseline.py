@@ -71,6 +71,37 @@ def test_broken_file_starts_empty(tmp_path):
     path = tmp_path / "b.json"
     path.write_text("{not json", encoding="utf-8")
     assert PackageBaseline(path, [], 0.3).photos == []
+    path.write_text('{"photos": "bad"}', encoding="utf-8")
+    assert PackageBaseline(path, [], 0.3).photos == []
+
+
+def test_zone_includes_bottom_and_side_boundaries(tmp_path):
+    # A doorstep parcel right under the camera often has y2 == 1.0 (bottom edge of the frame);
+    # PACKAGE_ZONE forbids values > 1.0, so points on the polygon boundary must count as inside.
+    assert in_zone((0.3, 1.0), ZONE)
+    assert in_zone((0.5, 0.8), ZONE)
+    assert in_zone((0.5, 1.0), ZONE)
+    assert not in_zone((0.7, 1.0), ZONE)
+    bottom_edge = (0.20, 0.80, 0.40, 1.0)
+    baseline = PackageBaseline(tmp_path / "b.json", ZONE, 0.3)
+    assert [d.box for d in baseline.filter([pkg(bottom_edge)])] == [bottom_edge]
+
+
+def test_save_failure_keeps_memory_consistent_with_disk(monkeypatch, tmp_path):
+    path = tmp_path / "b.json"
+    baseline = PackageBaseline(path, ZONE, 0.3)
+    baseline.add([pkg(HALL_END)])
+
+    def fail_save(photos):
+        raise OSError("read-only filesystem")
+
+    monkeypatch.setattr(baseline, "_save", fail_save)
+    with pytest.raises(OSError):
+        baseline.add([pkg(DOORSTEP)])
+    assert baseline.summary()["photos"] == 1
+    with pytest.raises(OSError):
+        baseline.clear()
+    assert baseline.summary()["photos"] == 1
 
 
 def test_zone_setting_is_validated(monkeypatch):

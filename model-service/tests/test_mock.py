@@ -100,3 +100,12 @@ def test_mock_language_analyze_answers_and_can_be_busy(client):
     assert ok.status_code == 200 and ok.json()["purpose"] == "SAFETY_REVIEW"
     busy = client.post("/internal/v1/language/analyze", json={"transcript": "busy"})
     assert busy.status_code == 503 and busy.json()["code"] == "MODEL_BUSY"
+
+
+def test_mock_baseline_add_get_clear_and_busy(client):
+    added = client.post("/internal/v1/vision/baseline", files={"image": ("package.jpg", sample_jpeg(), "image/jpeg")})
+    assert added.status_code == 200 and added.json() == {"photos": 1, "packages": 1, "zone": []}
+    assert client.get("/internal/v1/vision/baseline").json() == {"photos": 1, "packages": 1, "zone": []}
+    assert client.delete("/internal/v1/vision/baseline").json() == {"photos": 0, "packages": 0, "zone": []}
+    busy = client.post("/internal/v1/vision/baseline", files={"image": ("busy.jpg", sample_jpeg(), "image/jpeg")})
+    assert busy.status_code == 503 and busy.json()["code"] == "MODEL_BUSY"
