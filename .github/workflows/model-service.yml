@@ -7,10 +7,19 @@ on:
     paths: ["model-service/**", ".github/workflows/model-service.yml"]
   pull_request:
     paths: ["model-service/**", ".github/workflows/model-service.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-service-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: model-service

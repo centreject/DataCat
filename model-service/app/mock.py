@@ -23,7 +23,15 @@ from app.language.rules import rule_analyze
 from app.media import decode_jpeg, decode_wav, read_upload
 from app.pipeline import analyze_transcript
 from app.registry import ModelRegistry
-from app.schemas import Analysis, AnalyzeRequest, AudioProcessResponse, Detection, DetectResponse, TranscribeResponse
+from app.schemas import (
+    Analysis,
+    AnalyzeRequest,
+    AudioProcessResponse,
+    BaselineResponse,
+    Detection,
+    DetectResponse,
+    TranscribeResponse,
+)
 from app.vision.quality import low_visibility
 
 # Scenario → (transcript, purpose, subtype, summary, flags). Summaries follow the real model's
@@ -73,8 +81,13 @@ class MockLanguage:
         return CANNED.get(transcript) or rule_analyze(transcript)
 
 
+class MockVision:
+    def detect(self, image) -> list[Detection]:
+        return []
+
+
 def load_mock_registry(settings: Settings) -> ModelRegistry:
-    return ModelRegistry(vision=object(), stt=MockSpeech(), language=MockLanguage(), ready=True)
+    return ModelRegistry(vision=MockVision(), stt=MockSpeech(), language=MockLanguage(), ready=True)
 
 
 mock_router = APIRouter(prefix="/internal/v1")
@@ -98,6 +111,17 @@ def detect(request: Request, image: UploadFile = File(...)):
     seen_person = any(d.label == "person" for d in detections)
     flags = ["LOW_VISIBILITY"] if low_visibility(picture) and not seen_person else []
     return DetectResponse(detections=detections, flags=flags)
+
+
+@mock_router.post("/vision/baseline", response_model=BaselineResponse)
+def add_baseline(request: Request, image: UploadFile = File(...)):
+    decode_jpeg(read_upload(image))
+    _pause(request, image.filename)
+    detections = [
+        d.at((0.25, 0.75, 0.40, 0.95)) if d.label == "package" else d
+        for d in detections_for(image.filename)
+    ]
+    return request.app.state.baseline.add(detections)
 
 
 @mock_router.post("/speech/transcribe", response_model=TranscribeResponse)
