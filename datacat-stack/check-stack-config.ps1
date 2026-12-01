@@ -71,7 +71,10 @@ $stackTemp = Join-Path ([System.IO.Path]::GetTempPath()) ('datacat-compose-check
 try {
     foreach ($name in $variables) {
         $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
-        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+        # PowerShell 7.5+의 .NET 호출에 $null을 넘기면 빈 값이 남을 수 있다.
+        # 빈 환경변수도 --env-file보다 우선하므로 provider로 키 자체를 삭제한다.
+        Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
+        Assert-Stack (-not (Test-Path -LiteralPath "Env:$name")) "검사용 환경변수 초기화 실패: $name"
     }
     [System.IO.Directory]::CreateDirectory($stackTemp) | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $stackTemp 'empty.env'), '')
@@ -163,7 +166,12 @@ try {
 }
 finally {
     foreach ($name in $savedEnvironment.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process')
+        if ($null -eq $savedEnvironment[$name]) {
+            Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
+        }
+        else {
+            Set-Item -LiteralPath "Env:$name" -Value $savedEnvironment[$name]
+        }
     }
     if (Test-Path -LiteralPath $stackTemp) { Remove-Item -LiteralPath $stackTemp -Recurse -Force }
 }
