@@ -4,6 +4,8 @@
 
 실제 모델과 Pi를 연결하는 절차는 [10주차 실장비 통합 시험](week10-integration.md)을 따른다.
 
+최종 통합 전 설정과 남은 실장비 시험은 [최종 통합 준비](final-integration.md)를 참고한다. `check-stack-config.ps1`은 실제 모델 조합을 포함해 13개 설정 사례를 검사하며, GPU나 서비스 기동 없이 실행한다.
+
 ## 구성과 출처
 
 이 파일은 Spring·MySQL·모의 모델을 실행하는 기준 구성이다. 현재 main에 서버·모델·Flutter 앱 코드가 모두 있다. 서버만 시험할 때는 `docker-compose.server.yml` 하나를 사용한다. 웹 앱도 필요하면 `docker-compose.server-app.yml`을 추가한다. 목업용 기본 파일 `docker-compose.yml`이나 기존 호환용 `docker-compose.spring.yml`을 이 기준 구성과 합치지 않는다.
