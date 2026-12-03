@@ -9,6 +9,8 @@ services:
         BUILD_COMMIT: ${DATACAT_MODEL_BUILD_COMMIT:-unknown}
     environment:
       MODEL_PROFILE: ${DATACAT_MODEL_PROFILE:-lite}
+      # JSON polygon in image-relative coordinates. [] keeps zone filtering off.
+      PACKAGE_ZONE: '${DATACAT_MODEL_PACKAGE_ZONE:-[]}'
     volumes:
       - model-weights:/models
     deploy:

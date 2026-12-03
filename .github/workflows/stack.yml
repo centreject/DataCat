@@ -6,12 +6,14 @@ on:
     paths:
       - 'datacat-stack/**'
       - 'server/Dockerfile'
+      - 'model-service/Dockerfile'
       - '.github/workflows/stack.yml'
   pull_request:
     branches: [main]
     paths:
       - 'datacat-stack/**'
       - 'server/Dockerfile'
+      - 'model-service/Dockerfile'
       - '.github/workflows/stack.yml'
   workflow_dispatch:
 
@@ -33,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check Compose configurations without starting services
+      - name: Check mock and real-model Compose configurations without starting services
         shell: pwsh
         run: ./datacat-stack/check-stack-config.ps1
 
