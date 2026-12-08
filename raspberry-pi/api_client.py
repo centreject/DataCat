@@ -6,6 +6,8 @@ import urllib.request
 import uuid
 
 TIMEOUT_S = 10  # 통합 시험 2차 제안값(Pi → Spring)
+# Cloudflare가 urllib 기본 User-Agent(Python-urllib/x.y)를 봇으로 보고 403(오류 1010)으로 막는다.
+USER_AGENT = "DataCat-Pi/1.0"
 
 
 class ApiError(Exception):
@@ -54,7 +56,8 @@ class SpringClient:
 
     def _post(self, url, body, content_type):
         request = urllib.request.Request(url, data=body, method="POST",
-                                         headers={"Content-Type": content_type})
+                                         headers={"Content-Type": content_type,
+                                                  "User-Agent": USER_AGENT})
         try:
             with self.opener(request, timeout=self.timeout) as response:
                 return json.load(response)
