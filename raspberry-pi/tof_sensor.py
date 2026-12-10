@@ -9,7 +9,7 @@
 import os
 import time
 
-TOF_MAX_MM = 1200   # 이보다 먼 값과 "대상 없음"은 이 값으로 본다.
+TOF_MAX_MM = 4000   # 이보다 먼 값과 "대상 없음"은 이 값으로 본다. 해제 거리보다 커야 한다.
 TOF_MIN_MM = 30     # 이보다 가까운 값은 신뢰하지 않는다.
 IO_TIMEOUT_S = 0.5  # VL53L0X 라이브러리 기본값 0은 무한 대기라 응답이 끊기면 프로그램이 멈춘다.
 
@@ -19,6 +19,9 @@ IO_TIMEOUT_S = 0.5  # VL53L0X 라이브러리 기본값 0은 무한 대기라 �
 L5CX_RESOLUTION = 64
 L5CX_FREQUENCY_HZ = 15
 L5CX_VALID_STATUS = (5, 9)  # 라이브러리 설명: 5, 9만 측정 정상
+# 센서는 거리를 1/4mm 단위로 준다. ST 드라이버는 4로 나누지만 qwiic_vl53l5cx 2.0.0은 빠져 있어
+# 값이 실제의 4배로 나온다(12/9 확인: 최대 4m인 센서가 5~9m로 읽힘).
+L5CX_RAW_PER_MM = 4
 L5CX_STALE_S = 2.0        # 읽기 시작 후 이 시간 안에 새 프레임이 없으면 측정 실패(None)
 L5CX_POLL_S = 0.01        # 새 프레임 확인 간격
 
@@ -62,7 +65,7 @@ class L5cxDevice:
         valid = [d for d, s in zip(data.distance_mm[:L5CX_RESOLUTION],
                                    data.target_status[:L5CX_RESOLUTION])
                  if s in L5CX_VALID_STATUS]
-        self.last_mm = min(valid) if valid else self.NO_TARGET_MM
+        self.last_mm = min(valid) // L5CX_RAW_PER_MM if valid else self.NO_TARGET_MM
         return self.last_mm
 
     def close(self):

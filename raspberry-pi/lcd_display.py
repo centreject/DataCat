@@ -178,13 +178,16 @@ class LcdDisplay:
         self.ok = False
         self.state = None
         self._cache = {}
+        self.mirror = False
         if os.environ.get("DATACAT_LCD", "").lower() == "off":
             self.log("LCD: 끔(DATACAT_LCD=off)")
             return
         flip = os.environ.get("DATACAT_LCD_FLIP") == "1" if flip is None else flip
         mirror = os.environ.get("DATACAT_LCD_MIRROR") == "1" if mirror is None else mirror
-        # MADCTL: 0x08 = 세로 320x480 + BGR. FLIP은 MY|MX(180도), MIRROR는 MX(좌우)를 뒤집는다.
-        madctl = 0x08 ^ (0xC0 if flip else 0) ^ (0x40 if mirror else 0)
+        # MADCTL: 0x08 = 세로 320x480 + BGR. FLIP은 MY|MX(180도).
+        # MIRROR는 MX 비트를 쓰면 이 패널에서 화면이 아예 안 나와서(12/5 실기기) 그림을 좌우로 뒤집어 보낸다.
+        self.mirror = mirror
+        madctl = 0x08 ^ (0xC0 if flip else 0)
         try:
             import RPi.GPIO as G
             import spidev
@@ -221,7 +224,10 @@ class LcdDisplay:
             return
         try:
             if state not in self._cache:
-                self._cache[state] = _to_rgb565_fast(screen_image(state))
+                im = screen_image(state)
+                if self.mirror:
+                    im = im.transpose(Image.FLIP_LEFT_RIGHT)
+                self._cache[state] = _to_rgb565_fast(im)
             self._cmd(0x2C)
             self.G.output(DC, 1)
             self.spi.writebytes2(self._cache[state])

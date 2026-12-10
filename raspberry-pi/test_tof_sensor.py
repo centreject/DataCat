@@ -56,8 +56,10 @@ class TofSensorTests(unittest.TestCase):
 
 
 class FakeL5cxData:
+    """distances는 실제 mm. 라이브러리처럼 4배(1/4mm 단위)로 내준다."""
+
     def __init__(self, distances, statuses):
-        self.distance_mm = distances
+        self.distance_mm = [mm * 4 for mm in distances]
         self.target_status = statuses
 
 
@@ -96,6 +98,11 @@ class L5cxDeviceTests(unittest.TestCase):
         distances[10], statuses[10] = 150, 255   # 무효 구역은 무시
         distances[20] = 400
         self.assertEqual(self.device([FakeL5cxData(distances, statuses)]).range, 400)
+
+    def test_raw_quarter_mm_is_converted_to_mm(self):
+        data = frame(0)
+        data.distance_mm = [3200] * 64  # 원본 3200 = 실제 800mm
+        self.assertEqual(self.device([data]).range, 800)
 
     def test_no_valid_zone_is_no_target(self):
         self.assertEqual(self.device([frame(500, 255)]).range, L5cxDevice.NO_TARGET_MM)
