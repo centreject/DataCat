@@ -4,6 +4,30 @@
 
 ---
 
+## 2026-12-05 · 최종 통합 현장 시험 (외부망 실장비)
+
+- **구성:** Raspberry Pi 4B(VL53L5CX ToF, Camera Module 3 Wide, 3.5" SPI LCD, USB 마이크·스피커) ↔ Cloudflare Tunnel(`api.teamdatacat.com`) ↔ GPU 서버(Spring Boot · MySQL · 실제 AI 모델, 문 앞 구역 + 평소 사진 적용) ↔ 휴대폰 앱
+- **장소·규모:** 스터디 카페에서 외부망으로 서버 접속, 방문 시험 **45건** ([단말 사진](images/datacat_device.jpg), 요약: [README.md](../README.md))
+
+| 항목 | 관측 결과 |
+|---|---|
+| 방문 시험 | 45건 (외부망 접속) |
+| 사진 → 판단 | 0.6초 이내 |
+| 녹음 끝 → 완료 안내 | 1.2초 이내 |
+| 다가와서 접수까지 | 약 10초 |
+| 설치 위치 빈 복도 물품 오탐 | 4개 → 0개 (문 앞 구역 + 평소 사진) |
+
+### 현장 발견 및 후속 반영 (PR #40, 2026-12-09~10 병합)
+
+1. **거리 센서 4배 오독:** `sparkfun_qwiic_vl53l5cx` 2.0.0이 `1/4mm` 원본 단위를 변환하지 않아 거리가 4배로 읽힘 → `raspberry-pi/tof_sensor.py`에서 `L5CX_RAW_PER_MM = 4` 보정, 최대 거리 400cm·기본 감지 80cm / 해제 100cm 조정.
+2. **Cloudflare 403(오류 1010):** `urllib` 기본 `User-Agent` 차단 → `raspberry-pi/api_client.py`에 `User-Agent: DataCat-Pi/1.0` 지정.
+3. **LCD 좌우 반전:** 패널에서 `MADCTL` MX 비트로 반전 시 화면이 출력되지 않음 → `raspberry-pi/lcd_display.py`에서 `Image.FLIP_LEFT_RIGHT` 소프트웨어 반전으로 변경.
+4. **시연 전 점검 도구:** `raspberry-pi/check/` 일괄 점검 스크립트 7종(`1_network.sh`~`7_program.sh`, `all.sh`) 추가.
+
+> **기록 범위:** 위 수치는 12/05 외부망 시험 요약과 PR #40 현장 조치 기준이다. 개별 `eventId`·HTTP 상태 로그 및 `datacat-stack/final-integration.md` 8개 시나리오별 세부 판정표는 저장소에 별도 첨부하지 않았다.
+
+---
+
 ## 1차 통합(실기기) 때 AI 쪽 확인 항목
 
 시험 순서와 실행 방법은 PR #11의 `datacat-stack/week10-integration.md`(시나리오 1~7)를 따른다. 아래는 그 순서에 맞춰 AI 쪽에서 추가로 보는 것이다. 사진·녹음은 개인 공간이 담기므로 저장소에 올리지 않고 결과만 표로 적는다.

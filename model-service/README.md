@@ -14,7 +14,7 @@ docker run --gpus all -p 8000:8000 -v datacat-models:/models datacat-model
 ```
 
 - 첫 실행 때 모델 가중치(약 10GB)를 `/models` 볼륨에 내려받는다. 그 뒤로는 인터넷 없이 뜬다.
-- 컨테이너는 root가 아닌 일반 사용자 `app`(UID 1000)으로 실행된다. 호스트 폴더를 `/models`에 연결할 때는 UID 1000 사용자(WSL 기본 계정)가 쓸 수 있는 폴더여야 한다. 이미 받아 둔 가중치 폴더는 읽기 전용으로도 연결할 수 있다: `-v $PWD/data/weights:/models:ro`.
+- 컨테이너는 root가 아닌 일반 사용자 `app`(UID 1000)으로 실행된다. 호스트 폴더를 `/models`에 연결할 때는 UID 1000 사용자(WSL 기본 계정)가 쓸 수 있는 폴더여야 한다. 이미 받아 둔 가중치 폴더는 읽기 전용으로도 연결할 수 있다: `-v $PWD/data/weights:/models:ro` (단, 이 경우 평소 사진 등록/삭제 API를 쓰려면 `-e PACKAGE_BASELINE_FILE=/app/data/package_baseline.json`처럼 쓰기 가능한 경로를 따로 지정해야 한다).
 - 파인튜닝한 물품 인식 가중치(19MB, 서비스가 첫 실행 때 자동으로 받고 sha256을 확인함): [Release `package-model-v1`](https://github.com/centreject/DataCat/releases/tag/package-model-v1) → [`yoloe-11s-package-oi.pt`](https://github.com/centreject/DataCat/releases/download/package-model-v1/yoloe-11s-package-oi.pt) (sha256 `0f0bf0ec…32c5ce`). 인터넷이 없는 곳에서는 미리 받아 가중치 폴더(`data/weights/` 또는 `/models`)에 둔다. 결과·다시 만드는 법은 [`eval/README.md`](eval/README.md), [`finetune/`](finetune/).
 - 준비 확인: `curl http://localhost:8000/health` → `{"status":"ok","profile":"lite","build":"<커밋>","models":{…},"package_model":"fine-tuned"}` (로딩 중에는 `loading`, 다른 요청은 503)
 - 운영(2026-10-22, [`docs/hardening.md`](docs/hardening.md)):
@@ -127,7 +127,7 @@ docker run -p 8000:8000 datacat-model-mock
    curl http://localhost:8000/internal/v1/vision/baseline            # 현황
    curl -X DELETE http://localhost:8000/internal/v1/vision/baseline  # 모두 지움
    ```
-   (`MODEL_API_KEY`를 쓰면 `-H "X-Api-Key: …"` 추가.) 등록 내용은 가중치 폴더의 `package_baseline.json`(Docker는 `/models` 볼륨)에 남는다.
+   (`MODEL_API_KEY`를 쓰면 `-H "X-Api-Key: …"` 추가.) 등록 내용은 가중치 폴더의 `package_baseline.json`(Docker는 `/models` 볼륨)에 남으며, `PACKAGE_BASELINE_FILE` 환경변수로 저장 경로를 바꿀 수 있다.
 
 한계: 옆집 택배가 우리 문 앞 구역에 놓이면 구별하지 못한다(사진과 함께 알림이 가므로 사용자가 판단). 평소 상자 위에 새 택배를 겹쳐 놓으면 같은 물건으로 볼 수 있다.
 

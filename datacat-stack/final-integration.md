@@ -2,6 +2,8 @@
 
 서버 담당 조인태. 이 문서는 준비 절차와 미실행 시험표다. 실제 장비 결과는 시험 후 작성한다.
 
+> **2026-12-05 현장 시험 연계:** 스터디 카페 외부망 실기 시험(45건) 요약 수치와 현장 수정 내역(PR #40)은 [docs/integration-test.md](../docs/integration-test.md) 및 루트 [README.md](../README.md)에 기록했다. 아래 4장의 8개 시나리오별 세부 증거(`eventId`·HTTP 상태 등)는 개별 기록이 추가되기 전까지 미실행 표기를 유지한다.
+
 ## 1. 이번 변경
 
 - 실제 모델용 `docker-compose.server-real.yml`에 문 앞 구역 설정 전달을 추가했다.
