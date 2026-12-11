@@ -5,7 +5,7 @@
 
 <img src="docs/images/datacat_device.jpg" alt="2026-12-05 현장 시험 때의 DataCat 단말" width="360">
 
-- **발표 영상:** 링크 추가 예정 (6분 36초, 팀원이 각자 맡은 부분을 직접 발표)
+- **발표 영상:** [YouTube](https://www.youtube.com/watch?v=TqgfmdFTh5k) (6분 36초, 팀원이 각자 맡은 부분을 직접 발표)
 - **API 명세:** [API_v1_6.md](API_v1_6.md) (이전판 [API_v1_5.md](API_v1_5.md))
 - **통합 시험 기록:** [docs/integration-test.md](docs/integration-test.md)
 - **분류 판정표:** [판정표.md](판정표.md), [상황분류_종류와_조건.md](상황분류_종류와_조건.md)
