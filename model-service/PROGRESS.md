@@ -203,7 +203,8 @@
 
 | 날짜 | 내용 |
 |---|---|
-| 2026-12-11 | 최종 마감 문서 정리: 12/05 스터디 카페 외부망 현장 시험(45건, 사진 0.6초 이내·음성 1.2초 이내·전체 약 10초, 빈 복도 물품 오탐 4→0개)과 PR #38·#39·#36·#20·#40·#41 병합 현황을 `docs/integration-test.md`·`datacat-stack/final-integration.md`·`PROGRESS.md`에 반영. `판정표.md`에 11주차 `DEVICE_CANCELLED`·120초 자동 만료(B3)·`단말 확인 필요` 반영, `상황분류_종류와_조건.md` 깨진 SVG 링크 11건 제거 및 구현 우선순위 주석 추가, `API_v1_6.md` 7.6(`MAIL`/`LARGE`)·`model-service/README.md`(`/models:ro` 시 `PACKAGE_BASELINE_FILE`) 동기화 |
+| 2026-12-13 | 정정: 12/05 시험 결과로 적었던 응답 시간(사진 0.6초 이내·음성 1.2초 이내·전체 약 10초)은 11/10·11/22·11/29 실장비 시험 값, 빈 복도 물품 오탐 4→0개는 11/29 사진 값 → `README.md`·`docs/integration-test.md`에서 시험별로 나눔 |
+| 2026-12-11 | 최종 마감 문서 정리: 12/05 스터디 카페 외부망 현장 시험(45건)과 PR #38·#39·#36·#20·#40·#41 병합 현황을 `docs/integration-test.md`·`datacat-stack/final-integration.md`·`PROGRESS.md`에 반영. `판정표.md`에 11주차 `DEVICE_CANCELLED`·120초 자동 만료(B3)·`단말 확인 필요` 반영, `상황분류_종류와_조건.md` 깨진 SVG 링크 11건 제거 및 구현 우선순위 주석 추가, `API_v1_6.md` 7.6(`MAIL`/`LARGE`)·`model-service/README.md`(`/models:ro` 시 `PACKAGE_BASELINE_FILE`) 동기화 |
 | 2026-11-30 | Q10: 11/30 검토 반영 — `app/vision/baseline.py` 다각형 경계(`y=1.0` 등) 포함 처리·읽기/쓰기 락 및 `_save` 성공 후 상태 반영·잘못된 JSON 구조 방어, `app/mock.py` `POST /internal/v1/vision/baseline` 500 크래시 수정, `.github/workflows/model-service.yml` `timeout-minutes: 15`·`concurrency`·`permissions` 추가, `API_v1_6.md` v1.6.2 머리말·변경 이력 동기화, 단위 테스트 3건 추가 |
 | 2026-11-29 | L1: 세로 LCD 그림 5장(320×480)을 `raspberry-pi/lcd/`에 추가 — PR #35의 Pi 코드가 이 그림을 우선 사용(없으면 코드로 그린 화면). PR #34·#35(#30 포함) 병합 |
 | 2026-11-29 | R2a 물품 거르기: 설치 카메라가 복도 끝·다른 집 문 앞·평소 상자를 물품으로 잡는 문제(수연님 사진, 빈 복도에서 4개) → 문 앞 구역 + 평소 사진(낮·밤 여러 장, 찾은 물건끼리 IoU 비교라 조명 영향 적음). 단위 테스트 9개 추가(전체 296) |
