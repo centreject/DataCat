@@ -9,7 +9,9 @@ WORKDIR /app
 COPY requirements-mock.txt .
 RUN pip install --no-cache-dir -r requirements-mock.txt
 
-RUN useradd --create-home --uid 1000 app
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /app/data \
+    && chown app:app /app/data
 COPY --chown=app:app app ./app
 USER app
 
